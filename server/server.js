@@ -1,19 +1,19 @@
 // server.js
-// Phase 1: echo server and network check.
+// Entry point: starts the server. Run with "node server/server.js".
 // - Starts ONE HTTP server on port 3000, listening on all network interfaces (0.0.0.0).
 // - Serves the files in the client/ folder, so phones can open the web page.
-// - Attaches a WebSocket server to the same port. Every message it receives
-//   is sent straight back (echoed) to the same client.
+// - Attaches the WebSocket transport (transport-ws.js) to the same port.
+//   All message logic lives in core.js.
 // - On startup, prints this laptop's LAN IPv4 addresses so you know what to
 //   type into the phone's browser.
 
 // "require" loads a module, like "import" in Java.
-// http, fs, path and os are built into Node.js. ws is the package we installed.
+// http, fs, path and os are built into Node.js; './transport-ws' is our own file.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { WebSocketServer } = require('ws');
+const transportWs = require('./transport-ws');
 
 const PORT = 3000;
 const HOST = '0.0.0.0'; // 0.0.0.0 means "accept connections on every network card", not just localhost
@@ -74,31 +74,6 @@ function serveStaticFile(req, res) {
   });
 }
 
-// ---------- WebSocket echo ----------
-
-// Called once for every new WebSocket connection. "socket" is that one client's connection.
-function handleWebSocketConnection(socket, req) {
-  const clientAddress = req.socket.remoteAddress + ':' + req.socket.remotePort;
-  console.log('[ws] connected:', clientAddress);
-
-  // Runs every time this client sends us a message: send the same text back.
-  socket.on('message', (data) => {
-    const text = data.toString();
-    console.log('[ws] from', clientAddress, ':', text);
-    socket.send(text);
-  });
-
-  // Runs when the connection closes (tab closed, phone Wi-Fi dropped, etc.).
-  socket.on('close', () => {
-    console.log('[ws] disconnected:', clientAddress);
-  });
-
-  // Runs if the connection fails. Logging it stops the error from crashing the server.
-  socket.on('error', (err) => {
-    console.log('[ws] error from', clientAddress, ':', err.message);
-  });
-}
-
 // ---------- Startup ----------
 
 // Returns this computer's LAN IPv4 addresses, e.g. ["192.168.1.15"].
@@ -129,7 +104,6 @@ const httpServer = http.createServer(serveStaticFile);
 
 // ...and the WebSocket server shares it. A WebSocket connection starts as an
 // HTTP request with an "Upgrade: websocket" header; ws takes those over.
-const wsServer = new WebSocketServer({ server: httpServer });
-wsServer.on('connection', handleWebSocketConnection);
+transportWs.attach(httpServer);
 
 httpServer.listen(PORT, HOST, printAddresses);
