@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!--
+  TEMPORARY Phase 1 test page (M1). Checks that a phone can reach the server
+  and that a WebSocket echo works. The client teammate will replace this file
+  with the real chat page.
+-->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Echo test</title>
+</head>
+<body>
+  <h1>Echo test</h1>
+  <p>Status: <span id="status">connecting...</span></p>
+  <input id="text" placeholder="type something">
+  <button id="send">Send</button>
+  <ul id="log"></ul>
+
+  <script>
+    // location.host is the "ip:port" this page came from, so the WebSocket
+    // goes to the same server that served the page.
+    const socket = new WebSocket('ws://' + location.host);
+
+    function addLine(line) {
+      const item = document.createElement('li');
+      item.textContent = line;
+      document.getElementById('log').appendChild(item);
+    }
+
+    socket.onopen = () => { document.getElementById('status').textContent = 'connected'; };
+    socket.onclose = () => { document.getElementById('status').textContent = 'disconnected'; };
+    socket.onmessage = (event) => { addLine('echo: ' + event.data); };
+
+    document.getElementById('send').onclick = () => {
+      const box = document.getElementById('text');
+      socket.send(box.value);
+      addLine('sent: ' + box.value);
+      box.value = '';
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "networks-project",
+  "version": "1.0.0",
+  "description": "CSEN 503 real-time client-server messaging system",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}
