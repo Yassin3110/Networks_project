@@ -1,0 +1,24 @@
+{
+  "name": "networks_project",
+  "version": "1.0.0",
+  "description": "Real-time client-server messaging project for CSEN503 Winter 2026",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yassin3110/Networks_project.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Yassin3110/Networks_project/issues"
+  },
+  "homepage": "https://github.com/Yassin3110/Networks_project#readme",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  }
+}
