@@ -27,7 +27,22 @@ function makeError(id, to, text) {
   return makeServerMessage('error', id, to, text);
 }
 
-// ---------- Validation ----------
+// ---------- Parsing and validation ----------
+
+// Turns the text a client sent into a message object. Both transports carry
+// the same JSON, so they both use this. Returns null if the text is not a
+// JSON object, so a bad message can never crash the server.
+function parseMessage(text) {
+  try {
+    const value = JSON.parse(text); // throws an exception on bad JSON, like in Java
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      return value;
+    }
+    return null; // valid JSON, but not an object (e.g. "5" or "[1,2]")
+  } catch (err) {
+    return null;
+  }
+}
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.length > 0;
@@ -63,12 +78,19 @@ function handleHello(message, sendFunction) {
     sendFunction(makeError(message.id || null, null, 'hello needs a "from" username'));
     return null;
   }
-  // If the same name was already online (e.g. the phone reconnected),
-  // the newest connection replaces the old one.
-  onlineUsers.set(message.from, sendFunction);
-  console.log('[core] online:', message.from, '| users online:', onlineUsers.size);
+  registerUser(message.from, sendFunction);
   sendFunction(makeAck(message.id || null, message.from, 'hello ' + message.from));
   return message.from;
+}
+
+// Marks a user as online, reachable through sendFunction. If the same name
+// was already online (e.g. the phone reconnected), the newest one replaces it.
+// The polling transport calls this on every poll, so we only log changes.
+function registerUser(username, sendFunction) {
+  if (onlineUsers.get(username) !== sendFunction) {
+    onlineUsers.set(username, sendFunction);
+    console.log('[core] online:', username, '| users online:', onlineUsers.size);
+  }
 }
 
 // Removes a user, but only if sendFunction is still the one registered.
@@ -118,4 +140,12 @@ function handleIncoming(message, reply) {
 }
 
 // "module.exports" lists what other files may use, like "public" in Java.
-module.exports = { handleIncoming, handleHello, unregisterUser, deliverTo, makeError };
+module.exports = {
+  handleIncoming,
+  handleHello,
+  registerUser,
+  unregisterUser,
+  deliverTo,
+  parseMessage,
+  makeError,
+};

@@ -12,23 +12,10 @@ const core = require('./core');
 
 const HEARTBEAT_MS = 10000; // check every 10 seconds that each phone is still there
 
-// Turns text into an object. Returns null if the text is not a JSON object.
-function parseJsonObject(text) {
-  try {
-    const value = JSON.parse(text); // throws an exception on bad JSON, like in Java
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-      return value;
-    }
-    return null; // valid JSON, but not an object (e.g. "5" or "[1,2]")
-  } catch (err) {
-    return null;
-  }
-}
-
 // Called for every message from one client.
 // "client" holds this connection's info: { socket, address, username, send }.
 function handleMessage(client, data) {
-  const message = parseJsonObject(data.toString());
+  const message = core.parseMessage(data.toString());
   if (message === null) {
     client.send(core.makeError(null, client.username, 'Message must be a JSON object'));
     return;

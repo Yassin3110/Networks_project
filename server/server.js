@@ -2,18 +2,20 @@
 // Entry point: starts the server. Run with "node server/server.js".
 // - Starts ONE HTTP server on port 3000, listening on all network interfaces (0.0.0.0).
 // - Serves the files in the client/ folder, so phones can open the web page.
+// - Sends POST /send and GET /poll to the long-polling transport (transport-poll.js).
 // - Attaches the WebSocket transport (transport-ws.js) to the same port.
 //   All message logic lives in core.js.
 // - On startup, prints this laptop's LAN IPv4 addresses so you know what to
 //   type into the phone's browser.
 
 // "require" loads a module, like "import" in Java.
-// http, fs, path and os are built into Node.js; './transport-ws' is our own file.
+// http, fs, path and os are built into Node.js; the './...' ones are our own files.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const transportWs = require('./transport-ws');
+const transportPoll = require('./transport-poll');
 
 const PORT = 3000;
 const HOST = '0.0.0.0'; // 0.0.0.0 means "accept connections on every network card", not just localhost
@@ -99,8 +101,17 @@ function printAddresses() {
   }
 }
 
-// One HTTP server handles normal page requests...
-const httpServer = http.createServer(serveStaticFile);
+// Every normal HTTP request comes here. The polling transport gets the first
+// chance (/send and /poll); anything else is a file from client/.
+function handleHttpRequest(req, res) {
+  if (!transportPoll.handleRequest(req, res)) {
+    serveStaticFile(req, res);
+  }
+}
+
+// One HTTP server handles normal requests...
+const httpServer = http.createServer(handleHttpRequest);
+transportPoll.start();
 
 // ...and the WebSocket server shares it. A WebSocket connection starts as an
 // HTTP request with an "Upgrade: websocket" header; ws takes those over.
