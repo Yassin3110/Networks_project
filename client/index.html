@@ -1,35 +1,45 @@
 <!DOCTYPE html>
 <!--
-  TEMPORARY test page (M1). Lets a phone log in with a username and message
-  another user, using either WebSocket (protocol A) or HTTP long polling
-  (protocol B), and shows the raw JSON the server sends back.
-  The client teammate will replace this file with the real chat page.
+  TEMPORARY test page. Lets a phone log in with a username and message
+  another user over WebSocket (JSON or pipe format, through net.js) or
+  HTTP long polling. The client teammate will replace this with the real chat page.
 -->
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Server test</title>
+  <script src="/protocols/json.js"></script>
+  <script src="/protocols/pipe.js"></script>
+  <script src="/net.js"></script>
 </head>
 <body>
   <h1>Server test</h1>
   <p>Status: <span id="status">not connected</span></p>
   <p>
     <input id="name" placeholder="your name">
-    <label><input type="checkbox" id="usePolling"> use HTTP polling</label>
+    <select id="mode">
+      <option value="json">WebSocket, JSON</option>
+      <option value="pipe">WebSocket, pipe</option>
+      <option value="polling">HTTP polling</option>
+    </select>
     <button id="connect">Connect</button>
   </p>
-  <p><input id="to" placeholder="send to"> <input id="text" placeholder="message"> <button id="send">Send</button></p>
+  <p>
+    <input id="to" placeholder="send to"><br>
+    <textarea id="text" rows="3" cols="30" placeholder="message"></textarea><br>
+    <button id="send">Send</button>
+  </p>
   <ul id="log"></ul>
 
   <script>
-    let socket = null;     // used in WebSocket mode
-    let usePolling = false;
-    let lastId = '';       // polling mode: id of the last message we received
+    let mode = 'json';
+    let lastId = '';
     let counter = 0;
 
     function addLine(line) {
       const item = document.createElement('li');
+      item.style.whiteSpace = 'pre-wrap';
       item.textContent = line;
       document.getElementById('log').appendChild(item);
     }
@@ -38,20 +48,17 @@
       document.getElementById('status').textContent = text;
     }
 
-    // ----- Protocol A: WebSocket -----
-    function connectWebSocket(name) {
-      socket = new WebSocket('ws://' + location.host);
-      socket.onopen = () => {
-        setStatus('WebSocket, connected as ' + name);
-        socket.send(JSON.stringify({ type: 'hello', from: name }));
-      };
-      socket.onclose = () => { setStatus('disconnected'); };
-      socket.onmessage = (event) => { addLine('received: ' + event.data); };
+    function showMessage(message) {
+      if (message.type === 'deliver') {
+        addLine(message.from + ': ' + message.text);
+      } else {
+        addLine('[' + message.type + ' ' + (message.id || '') + '] ' + message.text);
+      }
     }
 
-    // ----- Protocol B: HTTP long polling -----
-    // Asks the server for new messages forever. Each request may be held
-    // open by the server for up to 25 seconds; then we immediately ask again.
+    Net.onMessage(showMessage);
+    Net.onStatus((status) => setStatus(mode + ', ' + status));
+
     async function pollForever(name) {
       setStatus('polling as ' + name);
       while (true) {
@@ -60,7 +67,7 @@
                                        '&after=' + encodeURIComponent(lastId));
           const messages = await response.json();
           for (const message of messages) {
-            addLine('received: ' + JSON.stringify(message));
+            showMessage(message);
             lastId = message.id;
           }
         } catch (err) {
@@ -73,32 +80,28 @@
 
     document.getElementById('connect').onclick = () => {
       const name = document.getElementById('name').value;
-      usePolling = document.getElementById('usePolling').checked;
-      if (usePolling) {
+      mode = document.getElementById('mode').value;
+      if (mode === 'polling') {
         pollForever(name);
       } else {
-        connectWebSocket(name);
+        Net.connect(name, mode);
       }
     };
 
     document.getElementById('send').onclick = async () => {
-      counter = counter + 1;
       const name = document.getElementById('name').value;
-      const message = {
-        id: name + '-' + Date.now() + '-' + counter, // unique id made by the client
-        type: 'send',
-        from: name,
-        to: document.getElementById('to').value,
-        text: document.getElementById('text').value,
-        timestamp: Date.now(),
-      };
-      addLine('sent: ' + JSON.stringify(message));
+      const to = document.getElementById('to').value;
+      const text = document.getElementById('text').value;
       document.getElementById('text').value = '';
-      if (usePolling) {
+      addLine('me -> ' + to + ': ' + text);
+
+      if (mode === 'polling') {
+        counter = counter + 1;
+        const message = { id: name + '-' + Date.now() + '-' + counter, type: 'send', from: name, to: to, text: text, timestamp: Date.now() };
         const response = await fetch('/send', { method: 'POST', body: JSON.stringify(message) });
-        addLine('received: ' + await response.text()); // the ack or error
+        showMessage(await response.json());
       } else {
-        socket.send(JSON.stringify(message));
+        Net.send(to, text);
       }
     };
   </script>

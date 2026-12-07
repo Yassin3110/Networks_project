@@ -51,6 +51,7 @@ function getPollUser(username) {
     // The core calls this to deliver a message to this user.
     state.send = (message) => addToMailbox(state, message);
     pollUsers.set(username, state);
+    core.replayPending(username, state.send);
   }
   return state;
 }
@@ -70,7 +71,9 @@ function dropSeenMessages(state, lastId) {
   // findIndex returns the position of the first message whose id equals lastId, or -1.
   const index = state.mailbox.findIndex((message) => message.id === lastId);
   if (index !== -1) {
-    state.mailbox.splice(0, index + 1); // remove items 0..index
+    for (const message of state.mailbox.splice(0, index + 1)) {
+      core.confirmDelivered(state.username, message.id);
+    }
   }
 }
 

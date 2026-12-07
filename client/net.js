@@ -80,6 +80,7 @@
       return;
     }
     if (message.type === 'deliver') {
+      s.send(protocol().encode({ type: 'ack', id: message.id, from: username, timestamp: Date.now() }));
       if (seenIds.has(message.id)) return;
       seenIds.add(message.id);
       messageListener(message);
