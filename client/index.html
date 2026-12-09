@@ -4,6 +4,8 @@
   Only markup lives here. The behaviour is split into small files:
     /protocols/json.js, /protocols/pipe.js  the two wire formats (shared with the server)
     /net.js                                  network layer: connect, send, acks, reconnect
+    /js/theme.js                             light / dark theme (runs first, in <head>)
+    /css/tokens.css                          colours, radii, fonts (copy of design/tokens.app.css)
     /js/store.js                             chat logs per contact, saved on the phone
     /js/app.js                               screens, rendering, button handlers
   The page has three "screens" (login, chat list, chat). Only one is visible
@@ -13,8 +15,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f1f3d">
+  <!-- theme.js fills in the colour from the --bg token -->
+  <meta name="theme-color" content="">
   <title>CSEN503 Chat</title>
+  <!-- First, and not deferred: sets light/dark before anything is drawn (no flash) -->
+  <script src="/js/theme.js"></script>
+  <!-- Fonts are self-hosted in /fonts; phones on the LAN may have no internet -->
+  <link rel="preload" href="/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/unbounded-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/app.css">
   <script src="/protocols/json.js"></script>
   <script src="/protocols/pipe.js"></script>
