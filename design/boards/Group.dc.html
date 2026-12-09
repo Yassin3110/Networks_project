@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lamma — group chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&amp;family=Instrument+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.lt{--bg:#F2F2F7;--surface:#FFFFFF;--surface-2:#F7F6FA;--line:#D4D1DB;--line-soft:#E6E4EB;--text:#17151D;--text-2:#4F4B5A;--text-3:#67636F;--glass-bg:rgba(255,255,255,.7);--glass-line:rgba(23,21,29,.14);--glass-hi:rgba(255,255,255,.95);--glass-shadow:0 8px 24px rgba(23,21,29,.12);--thumb-bg:#FFFFFF;--thumb-line:rgba(23,21,29,.16);--track:rgba(23,21,29,.06);--track-line:rgba(23,21,29,.1);--accent:#1A6FE0;--accent-text:#1660C8;--accent-soft:rgba(26,111,224,.12);--green:#24A148;--green-text:#0A6A2C;--green-soft:rgba(36,161,72,.1);--green-line:rgba(36,161,72,.45);--red-text:#B42318;--red-soft:rgba(217,45,32,.07);--red-line:#D92D20;--yellow-soft:#FFF4CC;--yellow-text:#6B4A00;--yellow-line:#E3B94A;--json:#5A3FD1;--pipe:#B06D00;--json-soft:rgba(90,63,209,.1);--pipe-soft:rgba(192,120,0,.1);--name-ali:#7A5A00;--name-yassin:#5B47B8;--skel:#E3E1E8;--skel-2:#EDEBF1;--tip:#17151D;--scrim:rgba(23,21,29,.3);--hero:#1A6FE0;--avatar-line:rgba(23,21,29,.16);--code-bg:#F7F6FA;--code-text:#17151D;--code-key:#0B6B45;--code-str:#7A5200;--code-sep:#995A00;--code-dim:#67636F;--sheet-bg:rgba(242,242,247,.82)}
+.dk{--bg:#0B0A10;--surface:#17151F;--surface-2:#1F1D29;--line:#3A3646;--line-soft:#2A2734;--text:#F4F2F8;--text-2:#C3BDCC;--text-3:#ABA4B6;--glass-bg:rgba(44,41,56,.6);--glass-line:rgba(255,255,255,.18);--glass-hi:rgba(255,255,255,.2);--glass-shadow:0 10px 30px rgba(0,0,0,.5);--thumb-bg:rgba(255,255,255,.16);--thumb-line:rgba(255,255,255,.3);--track:rgba(255,255,255,.07);--track-line:rgba(255,255,255,.12);--accent:#1A6FE0;--accent-text:#6CB4FF;--accent-soft:rgba(26,111,224,.24);--green:#32D74B;--green-text:#4ADE80;--green-soft:rgba(50,215,75,.14);--green-line:rgba(50,215,75,.4);--red-text:#FFB4AE;--red-soft:rgba(255,69,58,.14);--red-line:#FF6B6B;--yellow-soft:rgba(255,212,92,.12);--yellow-text:#FFE08A;--yellow-line:rgba(255,212,92,.4);--json:#8B6CF6;--pipe:#F5A524;--json-soft:rgba(139,108,246,.18);--pipe-soft:rgba(245,165,36,.16);--name-ali:#FFD45C;--name-yassin:#C9B8FF;--skel:#2A2734;--skel-2:#221F2C;--tip:#2E2A3A;--scrim:rgba(0,0,0,.55);--hero:#102A52;--avatar-line:rgba(255,255,255,.28);--code-bg:#0B0A10;--code-text:#F3EEF6;--code-key:#8FE3C0;--code-str:#FFD45C;--code-sep:#F5A524;--code-dim:#B3A9B9;--sheet-bg:rgba(23,21,31,.8)}
+.glass{background:var(--glass-bg);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
+.tinted{background:var(--accent);color:#FFFFFF;border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px rgba(26,111,224,.3)}
+.thumb{background:var(--thumb-bg);border:1px solid var(--thumb-line);box-shadow:inset 0 1px 0 var(--glass-hi),0 1px 4px rgba(0,0,0,.16);color:var(--text);font-weight:700}
+.off{background:transparent;border:1px solid transparent;color:var(--text-2)}
+.chip-off{background:var(--track);border:1px solid var(--track-line);color:var(--text-2)}
+.thumb,.off,.chip-off{transition:background-color .2s ease,border-color .2s ease,color .2s ease}
+.press{cursor:pointer;transition:transform .15s ease,filter .15s ease}.press:hover{filter:brightness(1.06)}.press:active{transform:scale(.96)}
+.sheet{background:var(--sheet-bg);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--glass-line);border-bottom:none;box-shadow:inset 0 1px 0 var(--glass-hi),0 -10px 40px rgba(0,0,0,.25)}
+.card{background:var(--surface);border:1px solid var(--line)}
+.mine{background:var(--accent);color:#FFFFFF;border:1px solid rgba(255,255,255,.22)}
+.theirs{background:var(--surface);color:var(--text);border:1px solid var(--line)}
+a{color:var(--accent-text)}
+input::placeholder,textarea::placeholder{color:var(--text-3)}
+.row{color:inherit;text-decoration:none}
+.ib{width:44px;height:44px;box-sizing:border-box;border-radius:14px;background:var(--track);border:1px solid var(--track-line);display:flex;align-items:center;justify-content:center;color:var(--text);flex-shrink:0;padding:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="width: 390px; height: 844px; box-sizing: border-box; background: var(--bg); font-family: 'Instrument Sans', system-ui, sans-serif; color: var(--text); display: flex; flex-direction: column; overflow: hidden">
+
+  <!-- Header: one glass container for back, title and details -->
+  <header class="glass" style="margin: 10px 10px 0; border-radius: 20px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; position: relative; z-index: 3">
+    <a href="Chats.dc.html" aria-label="Back to chats" class="ib press row">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+    <span style="width: 42px; height: 42px; border-radius: 14px; background: #FFD45C; color: #1A1424; font: 700 14px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; flex-shrink: 0">T4</span>
+    <div style="flex: 1; min-width: 0">
+      <div style="font-weight: 700; font-size: 16px">Team 4 (CSEN503)</div>
+      <div style="font-size: 12px; color: var(--text-2); display: flex; gap: 8px; flex-wrap: wrap"><span>you, ali, yassin and sara</span><span style="color: var(--green-text); font-weight: 600">3 online</span></div>
+    </div>
+    <button type="button" aria-label="Group members" class="ib press">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M16 14c2.8 0 5 2.2 5 5"></path></svg></button>
+  </header>
+
+  <!-- Messages -->
+  <div style="flex: 1; padding: 14px 12px 8px; display: flex; flex-direction: column; gap: 6px; overflow: hidden">
+    <div style="align-self: center; font-size: 12px; color: var(--text-2); text-align: center; line-height: 1.5">
+      <span style="font-weight: 600; background: var(--surface); border: 1px solid var(--line); padding: 4px 12px; border-radius: 999px">Today</span><br>
+      <span style="display: inline-block; margin-top: 8px">ali created the group and added you, yassin and sara</span>
+    </div>
+
+    <div style="display: flex; gap: 8px; align-items: flex-end; margin-top: 4px">
+      <span style="width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: #FFD45C; color: #1A1424; border: 1px solid var(--avatar-line); font: 700 12px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; flex-shrink: 0">A</span>
+      <div class="theirs" style="max-width: 74%; border-radius: 18px 18px 18px 6px; padding: 8px 12px 6px">
+        <div style="font-size: 12px; font-weight: 700; color: var(--name-ali)">ali</div>
+        <div style="font-size: 15px; line-height: 1.4">demo slot is Sunday 11:15, room C7.301. be there 10:45</div>
+        <div style="font-size: 11px; color: var(--text-3); text-align: right; margin-top: 2px">21:28</div>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 8px; align-items: flex-end">
+      <span style="width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: #C9B8FF; color: #1A1424; border: 1px solid var(--avatar-line); font: 700 12px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; flex-shrink: 0">Y</span>
+      <div class="theirs" style="max-width: 74%; border-radius: 18px 18px 18px 6px; padding: 8px 12px 6px">
+        <div style="font-size: 12px; font-weight: 700; color: var(--name-yassin)">yassin</div>
+        <div style="font-size: 15px; line-height: 1.4">who's bringing the laptop? the server has to run on it</div>
+        <div style="font-size: 11px; color: var(--text-3); text-align: right; margin-top: 2px">21:29</div>
+      </div>
+    </div>
+
+    <div class="mine" style="align-self: flex-end; max-width: 78%; border-radius: 18px 18px 6px 18px; padding: 9px 12px 6px; margin-top: 4px">
+      <div style="font-size: 15px; line-height: 1.4">I'll bring mine, and a phone hotspot in case the uni Wi-Fi blocks us</div>
+      <div style="font-size: 11px; text-align: right; margin-top: 3px; display: flex; justify-content: flex-end; align-items: center; gap: 6px">21:30
+        <span style="background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 1px 7px; font-weight: 600; white-space: nowrap">Delivered to 2 of 3</span></div>
+    </div>
+    <div style="align-self: flex-end; max-width: 300px; font-size: 12px; color: var(--text-2); margin-right: 4px; text-align: right">sara is offline. She'll get it when her phone reconnects.</div>
+
+    <div style="display: flex; gap: 8px; align-items: flex-end; margin-top: 4px">
+      <span style="width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: #FFD45C; color: #1A1424; border: 1px solid var(--avatar-line); font: 700 12px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; flex-shrink: 0">A</span>
+      <div class="theirs" style="max-width: 74%; border-radius: 18px 18px 18px 6px; padding: 8px 12px 6px">
+        <div style="font-size: 12px; font-weight: 700; color: var(--name-ali)">ali</div>
+        <div style="font-size: 15px; line-height: 1.4">perfect. I'll print the PDF</div>
+        <div style="font-size: 11px; color: var(--text-3); text-align: right; margin-top: 2px">21:30</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Composer: one glass container -->
+  <form class="glass" style="margin: 0 10px 14px; border-radius: 20px; display: flex; align-items: flex-end; gap: 8px; padding: 8px">
+    <button type="button" aria-label="More options" class="ib press">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+    <label for="m" style="position: absolute; left: -9999px">Message</label>
+    <textarea id="m" rows="1" placeholder="Message Team 4" style="flex: 1; resize: none; height: 44px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; font: 400 15px 'Instrument Sans', sans-serif; color: var(--text); background: var(--surface)"></textarea>
+    <button type="submit" aria-label="Send" class="tinted press" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"></path></svg></button>
+  </form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { theme: props.theme ?? 'light' };
+  }
+  renderVals() {
+    const dark = this.state.theme === 'dark';
+    return {
+      themeClass: dark ? 'dk' : 'lt',
+    };
+  }
+}
+</script>
+</body>
+</html>

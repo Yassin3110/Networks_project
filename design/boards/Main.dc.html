@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lamma — log in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&amp;family=Instrument+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.lt{--bg:#F2F2F7;--surface:#FFFFFF;--surface-2:#F7F6FA;--line:#D4D1DB;--line-soft:#E6E4EB;--text:#17151D;--text-2:#4F4B5A;--text-3:#67636F;--glass-bg:rgba(255,255,255,.7);--glass-line:rgba(23,21,29,.14);--glass-hi:rgba(255,255,255,.95);--glass-shadow:0 8px 24px rgba(23,21,29,.12);--thumb-bg:#FFFFFF;--thumb-line:rgba(23,21,29,.16);--track:rgba(23,21,29,.06);--track-line:rgba(23,21,29,.1);--accent:#1A6FE0;--accent-text:#1660C8;--accent-soft:rgba(26,111,224,.12);--green:#24A148;--green-text:#0A6A2C;--green-soft:rgba(36,161,72,.1);--green-line:rgba(36,161,72,.45);--red-text:#B42318;--red-soft:rgba(217,45,32,.07);--red-line:#D92D20;--yellow-soft:#FFF4CC;--yellow-text:#6B4A00;--yellow-line:#E3B94A;--json:#5A3FD1;--pipe:#B06D00;--json-soft:rgba(90,63,209,.1);--pipe-soft:rgba(192,120,0,.1);--name-ali:#7A5A00;--name-yassin:#5B47B8;--skel:#E3E1E8;--skel-2:#EDEBF1;--tip:#17151D;--scrim:rgba(23,21,29,.3);--hero:#1A6FE0;--avatar-line:rgba(23,21,29,.16);--code-bg:#F7F6FA;--code-text:#17151D;--code-key:#0B6B45;--code-str:#7A5200;--code-sep:#995A00;--code-dim:#67636F;--sheet-bg:rgba(242,242,247,.82)}
+.dk{--bg:#0B0A10;--surface:#17151F;--surface-2:#1F1D29;--line:#3A3646;--line-soft:#2A2734;--text:#F4F2F8;--text-2:#C3BDCC;--text-3:#ABA4B6;--glass-bg:rgba(44,41,56,.6);--glass-line:rgba(255,255,255,.18);--glass-hi:rgba(255,255,255,.2);--glass-shadow:0 10px 30px rgba(0,0,0,.5);--thumb-bg:rgba(255,255,255,.16);--thumb-line:rgba(255,255,255,.3);--track:rgba(255,255,255,.07);--track-line:rgba(255,255,255,.12);--accent:#1A6FE0;--accent-text:#6CB4FF;--accent-soft:rgba(26,111,224,.24);--green:#32D74B;--green-text:#4ADE80;--green-soft:rgba(50,215,75,.14);--green-line:rgba(50,215,75,.4);--red-text:#FFB4AE;--red-soft:rgba(255,69,58,.14);--red-line:#FF6B6B;--yellow-soft:rgba(255,212,92,.12);--yellow-text:#FFE08A;--yellow-line:rgba(255,212,92,.4);--json:#8B6CF6;--pipe:#F5A524;--json-soft:rgba(139,108,246,.18);--pipe-soft:rgba(245,165,36,.16);--name-ali:#FFD45C;--name-yassin:#C9B8FF;--skel:#2A2734;--skel-2:#221F2C;--tip:#2E2A3A;--scrim:rgba(0,0,0,.55);--hero:#102A52;--avatar-line:rgba(255,255,255,.28);--code-bg:#0B0A10;--code-text:#F3EEF6;--code-key:#8FE3C0;--code-str:#FFD45C;--code-sep:#F5A524;--code-dim:#B3A9B9;--sheet-bg:rgba(23,21,31,.8)}
+.glass{background:var(--glass-bg);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
+.tinted{background:var(--accent);color:#FFFFFF;border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px rgba(26,111,224,.3)}
+.thumb{background:var(--thumb-bg);border:1px solid var(--thumb-line);box-shadow:inset 0 1px 0 var(--glass-hi),0 1px 4px rgba(0,0,0,.16);color:var(--text);font-weight:700}
+.off{background:transparent;border:1px solid transparent;color:var(--text-2)}
+.chip-off{background:var(--track);border:1px solid var(--track-line);color:var(--text-2)}
+.thumb,.off,.chip-off{transition:background-color .2s ease,border-color .2s ease,color .2s ease}
+.press{cursor:pointer;transition:transform .15s ease,filter .15s ease}.press:hover{filter:brightness(1.06)}.press:active{transform:scale(.96)}
+.sheet{background:var(--sheet-bg);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--glass-line);border-bottom:none;box-shadow:inset 0 1px 0 var(--glass-hi),0 -10px 40px rgba(0,0,0,.25)}
+.card{background:var(--surface);border:1px solid var(--line)}
+.mine{background:var(--accent);color:#FFFFFF;border:1px solid rgba(255,255,255,.22)}
+.theirs{background:var(--surface);color:var(--text);border:1px solid var(--line)}
+a{color:var(--accent-text)}
+input::placeholder,textarea::placeholder{color:var(--text-3)}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="width: 390px; height: 844px; box-sizing: border-box; background: var(--bg); font-family: 'Instrument Sans', system-ui, sans-serif; color: var(--text); display: flex; flex-direction: column; overflow: hidden">
+
+  <!-- Hero -->
+  <div style="background: var(--hero); padding: 18px 18px 60px 22px; position: relative; overflow: hidden; flex-shrink: 0">
+    <div style="display: flex; align-items: center; gap: 8px">
+      <div class="glass" style="width: 38px; height: 38px; box-sizing: border-box; border-radius: 12px; display: flex; align-items: center; justify-content: center">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5C4 5.1 5.1 4 6.5 4h7C14.9 4 16 5.1 16 6.5v4c0 1.4-1.1 2.5-2.5 2.5H9l-3.5 3v-3H6.5C5.1 13 4 11.9 4 10.5z" fill="#1A6FE0"></path><path d="M11 15h4.5l3.5 3v-3c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2h-1v2.5c0 2.5-2 4.5-4.5 4.5H11z" fill="#FFD45C"></path></svg>
+      </div>
+      <span style="font-family: Unbounded, sans-serif; font-weight: 800; font-size: 24px; color: #FFFFFF; letter-spacing: -0.5px">lamma</span>
+      <span class="glass" style="margin-left: auto; font-size: 12px; font-weight: 600; color: var(--text); padding: 6px 10px; border-radius: 999px; display: flex; align-items: center; gap: 6px; box-shadow: inset 0 1px 0 var(--glass-hi)"><span style="width: 7px; height: 7px; border-radius: 50%; background: var(--green)"></span>192.168.1.8:3000</span>
+      <button type="button" class="glass press" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" title="{{themeLabel}}" style="width: 40px; height: 40px; box-sizing: border-box; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: var(--text); padding: 0">
+        <sc-if value="{{isLight}}" hint-placeholder-val="{{ true }}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"></path></svg></sc-if>
+        <sc-if value="{{isDark}}" hint-placeholder-val="{{ false }}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg></sc-if>
+      </button>
+    </div>
+
+    <h1 style="margin: 30px 0 0; font-family: Unbounded, sans-serif; font-weight: 800; font-size: 30px; line-height: 1.1; color: #FFFFFF; letter-spacing: -1px; max-width: 220px">Your people, one Wi-Fi.</h1>
+    <p style="margin: 10px 0 0; font-size: 15px; line-height: 1.4; color: #FFFFFF; max-width: 220px">Chat live with everyone on this network.</p>
+
+    <!-- Illustration: stacked chat bubbles, fully inside the header -->
+    <svg width="112" height="127" viewBox="0 0 150 170" aria-hidden="true" style="position: absolute; right: 18px; top: 76px">
+      <ellipse cx="80" cy="160" rx="52" ry="7" fill="#000000" opacity="0.25"></ellipse>
+      <path d="M30 20h86c8 0 14 6 14 14v30c0 8-6 14-14 14H62L42 94V78H30c-8 0-14-6-14-14V34c0-8 6-14 14-14z" fill="#FFD45C"></path>
+      <circle cx="54" cy="49" r="6" fill="#1A1424"></circle><circle cx="73" cy="49" r="6" fill="#1A1424"></circle><circle cx="92" cy="49" r="6" fill="#1A1424"></circle>
+      <path d="M58 92h70c7 0 12 5 12 12v26c0 7-5 12-12 12h-8v14l-18-14H58c-7 0-12-5-12-12v-26c0-7 5-12 12-12z" fill="#8FE3C0"></path>
+      <path d="M70 112h46M70 124h30" stroke="#1A1424" stroke-width="6" stroke-linecap="round"></path>
+    </svg>
+  </div>
+
+  <!-- Card -->
+  <div class="card" style="margin: -46px 12px 0; border-radius: 20px; padding: 18px; position: relative; box-shadow: 0 14px 34px rgba(0,0,0,0.14)">
+
+    <div style="display: flex; background: var(--track); border: 1px solid var(--track-line); border-radius: 999px; padding: 4px; gap: 4px">
+      <button type="button" class="{{loginTabClass}}" onClick="{{pickLogin}}" style="flex: 1; height: 40px; border-radius: 999px; font: 600 14px 'Instrument Sans', sans-serif; cursor: pointer">Log in</button>
+      <button type="button" class="{{createTabClass}}" onClick="{{pickCreate}}" style="flex: 1; height: 40px; border-radius: 999px; font: 600 14px 'Instrument Sans', sans-serif; cursor: pointer">Create account</button>
+    </div>
+
+    <label for="u" style="display: block; margin: 16px 0 6px; font-size: 13px; font-weight: 600">Username</label>
+    <input id="u" value="amr" style="width: 100%; box-sizing: border-box; height: 46px; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font: 500 16px 'Instrument Sans', sans-serif; color: var(--text); background: var(--surface-2)">
+
+    <label for="p" style="display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 600">Password</label>
+    <input id="p" type="password" value="secret123" style="width: 100%; box-sizing: border-box; height: 46px; border: 1.5px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); border-radius: 12px; padding: 0 14px; font: 500 16px 'Instrument Sans', sans-serif; color: var(--text); background: var(--surface-2)">
+
+    <!-- Message format: one row -->
+    <div style="margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 4px">
+      <span style="font-size: 13px; font-weight: 600; white-space: nowrap">Message format</span>
+      <div role="radiogroup" aria-label="Message format" style="display: flex; background: var(--track); border: 1px solid var(--track-line); border-radius: 999px; padding: 2px; gap: 2px">
+        <button type="button" role="radio" aria-checked="{{jsonChecked}}" class="{{jsonFmtClass}}" onClick="{{pickJson}}" style="display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px; border-radius: 999px; font: 600 12px 'Instrument Sans', sans-serif; cursor: pointer"><span style="width: 7px; height: 7px; border-radius: 50%; background: var(--json)"></span>JSON</button>
+        <button type="button" role="radio" aria-checked="{{pipeChecked}}" class="{{pipeFmtClass}}" onClick="{{pickPipe}}" style="display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px; border-radius: 999px; font: 600 12px 'Instrument Sans', sans-serif; cursor: pointer"><span style="width: 7px; height: 7px; border-radius: 50%; background: var(--pipe)"></span>Pipe</button>
+      </div>
+      <span style="font-size: 12px; color: var(--text-2); white-space: nowrap">Change it any time</span>
+    </div>
+
+    <a href="Chats.dc.html" class="tinted press" style="margin-top: 18px; height: 52px; box-sizing: border-box; border-radius: 14px; color: #FFFFFF; font: 700 16px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none">{{cta}}</a>
+  </div>
+
+  <!-- Who's here -->
+  <div class="card" style="margin: 14px 12px 0; border-radius: 20px; padding: 12px 16px; display: flex; align-items: center; gap: 12px">
+    <div style="display: flex">
+      <span style="width: 32px; height: 32px; box-sizing: border-box; border-radius: 50%; background: #C9B8FF; color: #1A1424; font: 700 13px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; border: 2px solid var(--surface)">Y</span>
+      <span style="width: 32px; height: 32px; box-sizing: border-box; border-radius: 50%; background: #FFD45C; color: #1A1424; font: 700 13px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; border: 2px solid var(--surface); margin-left: -8px">A</span>
+      <span style="width: 32px; height: 32px; box-sizing: border-box; border-radius: 50%; background: #FFB4AE; color: #1A1424; font: 700 13px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; border: 2px solid var(--surface); margin-left: -8px">N</span>
+    </div>
+    <div style="font-size: 13px; line-height: 1.4; color: var(--text-2)"><strong style="color: var(--text)">3 people are here</strong><br>yassin, ali and nour are online now</div>
+  </div>
+
+  <p style="margin: auto 24px 22px; font-size: 12px; line-height: 1.5; color: var(--text-3); text-align: center">Your chats are kept on the laptop's server.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { theme: props.theme ?? 'light', tab: 'login', fmt: 'json' };
+  }
+  renderVals() {
+    const dark = this.state.theme === 'dark';
+    const login = this.state.tab === 'login';
+    const json = this.state.fmt === 'json';
+    return {
+      // Theme: the moon/sun button switches between light and dark.
+      themeClass: dark ? 'dk' : 'lt',
+      isDark: dark,
+      isLight: !dark,
+      themeLabel: dark ? 'Switch to light theme' : 'Switch to dark theme',
+      toggleTheme: () => this.setState({ theme: dark ? 'light' : 'dark' }),
+      // Segmented controls: the selected option is a raised glass pill (class "thumb").
+      loginTabClass: login ? 'thumb' : 'off',
+      createTabClass: login ? 'off' : 'thumb',
+      cta: login ? 'Log in' : 'Join the lamma',
+      pickLogin: () => this.setState({ tab: 'login' }),
+      pickCreate: () => this.setState({ tab: 'create' }),
+      jsonFmtClass: json ? 'thumb' : 'off',
+      pipeFmtClass: json ? 'off' : 'thumb',
+      jsonChecked: json ? 'true' : 'false',
+      pipeChecked: json ? 'false' : 'true',
+      pickJson: () => this.setState({ fmt: 'json' }),
+      pickPipe: () => this.setState({ fmt: 'pipe' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,109 +1,114 @@
 <!DOCTYPE html>
 <!--
-  TEMPORARY test page. Lets a phone log in with a username and message
-  another user over WebSocket (JSON or pipe format, through net.js) or
-  HTTP long polling. The client teammate will replace this with the real chat page.
+  index.html - the mobile chat app (Mobile UI).
+  Only markup lives here. The behaviour is split into small files:
+    /protocols/json.js, /protocols/pipe.js  the two wire formats (shared with the server)
+    /net.js                                  network layer: connect, send, acks, reconnect
+    /js/store.js                             chat logs per contact, saved on the phone
+    /js/app.js                               screens, rendering, button handlers
+  The page has three "screens" (login, chat list, chat). Only one is visible
+  at a time; app.js switches between them by toggling the "hidden" attribute.
 -->
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Server test</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1f3d">
+  <title>CSEN503 Chat</title>
+  <link rel="stylesheet" href="/css/app.css">
   <script src="/protocols/json.js"></script>
   <script src="/protocols/pipe.js"></script>
   <script src="/net.js"></script>
+  <script src="/js/store.js"></script>
+  <script src="/js/app.js" defer></script>
 </head>
 <body>
-  <h1>Server test</h1>
-  <p>Status: <span id="status">not connected</span></p>
-  <p>
-    <input id="name" placeholder="your name">
-    <select id="mode">
-      <option value="json">WebSocket, JSON</option>
-      <option value="pipe">WebSocket, pipe</option>
-      <option value="polling">HTTP polling</option>
-    </select>
-    <button id="connect">Connect</button>
-  </p>
-  <p>
-    <input id="to" placeholder="send to"><br>
-    <textarea id="text" rows="3" cols="30" placeholder="message"></textarea><br>
-    <button id="send">Send</button>
-  </p>
-  <ul id="log"></ul>
 
-  <script>
-    let mode = 'json';
-    let lastId = '';
-    let counter = 0;
+  <!-- ===== Screen 1: login ===== -->
+  <section id="login-screen" class="screen login">
+    <div class="login-card">
+      <h1>CSEN503 Chat</h1>
+      <p class="muted">Real-time messaging over your local Wi-Fi</p>
+      <form id="login-form" autocomplete="off">
+        <label for="login-name">Username</label>
+        <input id="login-name" maxlength="20" autocapitalize="none" autocorrect="off"
+               spellcheck="false" placeholder="e.g. amr" required>
+        <span class="field-hint">Letters, digits, _ - . (max 20)</span>
 
-    function addLine(line) {
-      const item = document.createElement('li');
-      item.style.whiteSpace = 'pre-wrap';
-      item.textContent = line;
-      document.getElementById('log').appendChild(item);
-    }
+        <span class="label">Message format</span>
+        <div class="segmented" role="radiogroup" aria-label="Message format">
+          <label><input type="radio" name="login-format" value="json" checked><span>JSON</span></label>
+          <label><input type="radio" name="login-format" value="pipe"><span>Pipe</span></label>
+        </div>
 
-    function setStatus(text) {
-      document.getElementById('status').textContent = text;
-    }
+        <p id="login-error" class="form-error" hidden></p>
+        <button type="submit" class="primary">Start chatting</button>
+      </form>
+    </div>
+  </section>
 
-    function showMessage(message) {
-      if (message.type === 'deliver') {
-        addLine(message.from + ': ' + message.text);
-      } else {
-        addLine('[' + message.type + ' ' + (message.id || '') + '] ' + message.text);
-      }
-    }
+  <!-- ===== Screen 2: chat list ===== -->
+  <section id="list-screen" class="screen" hidden>
+    <header class="topbar">
+      <div class="topbar-title">
+        <h2>Chats</h2>
+        <span class="status"><span id="list-dot" class="dot"></span><span id="list-status">Offline</span></span>
+      </div>
+      <button id="menu-button" class="icon-button" aria-label="Settings">&#9881;</button>
+    </header>
 
-    Net.onMessage(showMessage);
-    Net.onStatus((status) => setStatus(mode + ', ' + status));
+    <!-- Settings panel: who I am, format switch, log out -->
+    <div id="menu-panel" class="menu-panel" hidden>
+      <p>Signed in as <strong id="menu-user"></strong></p>
+      <span class="label">Message format</span>
+      <div class="segmented" role="radiogroup" aria-label="Message format">
+        <label><input type="radio" name="menu-format" value="json"><span>JSON</span></label>
+        <label><input type="radio" name="menu-format" value="pipe"><span>Pipe</span></label>
+      </div>
+      <button id="logout-button" class="secondary">Log out</button>
+    </div>
 
-    async function pollForever(name) {
-      setStatus('polling as ' + name);
-      while (true) {
-        try {
-          const response = await fetch('/poll?user=' + encodeURIComponent(name) +
-                                       '&after=' + encodeURIComponent(lastId));
-          const messages = await response.json();
-          for (const message of messages) {
-            showMessage(message);
-            lastId = message.id;
-          }
-        } catch (err) {
-          setStatus('poll failed, retrying in 2 s');
-          await new Promise((resolve) => setTimeout(resolve, 2000));
-          setStatus('polling as ' + name);
-        }
-      }
-    }
+    <ul id="chat-list" class="chat-list"></ul>
+    <p id="empty-list" class="empty muted">No chats yet. Tap + to message someone.</p>
 
-    document.getElementById('connect').onclick = () => {
-      const name = document.getElementById('name').value;
-      mode = document.getElementById('mode').value;
-      if (mode === 'polling') {
-        pollForever(name);
-      } else {
-        Net.connect(name, mode);
-      }
-    };
+    <button id="new-chat-button" class="fab" aria-label="New chat">+</button>
 
-    document.getElementById('send').onclick = async () => {
-      const name = document.getElementById('name').value;
-      const to = document.getElementById('to').value;
-      const text = document.getElementById('text').value;
-      document.getElementById('text').value = '';
-      addLine('me -> ' + to + ': ' + text);
+    <!-- "New chat" sheet: type the username of the person to message -->
+    <div id="new-chat-sheet" class="sheet-backdrop" hidden>
+      <form id="new-chat-form" class="sheet" autocomplete="off">
+        <h3>New chat</h3>
+        <label for="new-chat-name">Username</label>
+        <input id="new-chat-name" maxlength="20" autocapitalize="none" autocorrect="off"
+               spellcheck="false" placeholder="who do you want to message?" required>
+        <p id="new-chat-error" class="form-error" hidden></p>
+        <div class="sheet-actions">
+          <button type="button" id="new-chat-cancel" class="secondary">Cancel</button>
+          <button type="submit" class="primary">Open chat</button>
+        </div>
+      </form>
+    </div>
+  </section>
 
-      if (mode === 'polling') {
-        counter = counter + 1;
-        const message = { id: name + '-' + Date.now() + '-' + counter, type: 'send', from: name, to: to, text: text, timestamp: Date.now() };
-        const response = await fetch('/send', { method: 'POST', body: JSON.stringify(message) });
-        showMessage(await response.json());
-      } else {
-        Net.send(to, text);
-      }
-    };
-  </script>
+  <!-- ===== Screen 3: one conversation ===== -->
+  <section id="chat-screen" class="screen" hidden>
+    <header class="topbar">
+      <button id="back-button" class="icon-button" aria-label="Back">&#8249;</button>
+      <div class="topbar-title">
+        <h2 id="chat-title"></h2>
+        <span class="status"><span id="chat-dot" class="dot"></span><span id="chat-status">Offline</span></span>
+      </div>
+    </header>
+
+    <ol id="message-list" class="message-list"></ol>
+
+    <form id="composer" class="composer" autocomplete="off">
+      <textarea id="composer-text" rows="1" maxlength="2000" placeholder="Message"
+                enterkeyhint="send"></textarea>
+      <button type="submit" id="send-button" class="send-button" aria-label="Send">&#10148;</button>
+    </form>
+  </section>
+
+  <!-- Small pop-up note for errors from the server -->
+  <div id="toast" class="toast" hidden></div>
 </body>
 </html>

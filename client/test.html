@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<!--
+  DEBUG page, served at /test.html. Lets a phone log in with a username and
+  message another user over WebSocket (JSON or pipe format, through net.js) or
+  HTTP long polling, and shows the raw acks. The real chat app is index.html.
+-->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server test</title>
+  <script src="/protocols/json.js"></script>
+  <script src="/protocols/pipe.js"></script>
+  <script src="/net.js"></script>
+</head>
+<body>
+  <h1>Server test</h1>
+  <p>Status: <span id="status">not connected</span></p>
+  <p>
+    <input id="name" placeholder="your name">
+    <select id="mode">
+      <option value="json">WebSocket, JSON</option>
+      <option value="pipe">WebSocket, pipe</option>
+      <option value="polling">HTTP polling</option>
+    </select>
+    <button id="connect">Connect</button>
+  </p>
+  <p>
+    <input id="to" placeholder="send to"><br>
+    <textarea id="text" rows="3" cols="30" placeholder="message"></textarea><br>
+    <button id="send">Send</button>
+  </p>
+  <ul id="log"></ul>
+
+  <script>
+    let mode = 'json';
+    let lastId = '';
+    let counter = 0;
+
+    function addLine(line) {
+      const item = document.createElement('li');
+      item.style.whiteSpace = 'pre-wrap';
+      item.textContent = line;
+      document.getElementById('log').appendChild(item);
+    }
+
+    function setStatus(text) {
+      document.getElementById('status').textContent = text;
+    }
+
+    function showMessage(message) {
+      if (message.type === 'deliver') {
+        addLine(message.from + ': ' + message.text);
+      } else {
+        addLine('[' + message.type + ' ' + (message.id || '') + '] ' + message.text);
+      }
+    }
+
+    Net.onMessage(showMessage);
+    Net.onStatus((status) => setStatus(mode + ', ' + status));
+
+    async function pollForever(name) {
+      setStatus('polling as ' + name);
+      while (true) {
+        try {
+          const response = await fetch('/poll?user=' + encodeURIComponent(name) +
+                                       '&after=' + encodeURIComponent(lastId));
+          const messages = await response.json();
+          for (const message of messages) {
+            showMessage(message);
+            lastId = message.id;
+          }
+        } catch (err) {
+          setStatus('poll failed, retrying in 2 s');
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          setStatus('polling as ' + name);
+        }
+      }
+    }
+
+    document.getElementById('connect').onclick = () => {
+      const name = document.getElementById('name').value;
+      mode = document.getElementById('mode').value;
+      if (mode === 'polling') {
+        pollForever(name);
+      } else {
+        Net.connect(name, mode);
+      }
+    };
+
+    document.getElementById('send').onclick = async () => {
+      const name = document.getElementById('name').value;
+      const to = document.getElementById('to').value;
+      const text = document.getElementById('text').value;
+      document.getElementById('text').value = '';
+      addLine('me -> ' + to + ': ' + text);
+
+      if (mode === 'polling') {
+        counter = counter + 1;
+        const message = { id: name + '-' + Date.now() + '-' + counter, type: 'send', from: name, to: to, text: text, timestamp: Date.now() };
+        const response = await fetch('/send', { method: 'POST', body: JSON.stringify(message) });
+        showMessage(await response.json());
+      } else {
+        Net.send(to, text);
+      }
+    };
+  </script>
+</body>
+</html>
