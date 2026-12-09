@@ -16,7 +16,8 @@ Everything the design needs is in `design/`. Read `design/README.md` first.
 > Work phase by phase. After each phase, run the checks listed for it, show me the
 > screenshots next to the matching file in `design/screens/`, and stop for my OK
 > before the next phase. Do not change `server/`, `protocols/` or `client/net.js`
-> unless a phase says so. Do not commit; I commit myself.
+> unless a phase says so. Claude Code commits and pushes after the user approves each
+> phase; never add Co-Authored-By, "Generated with Claude Code" or session links.
 
 ---
 
@@ -77,7 +78,7 @@ Not needed: `liquid-glass-design` (SwiftUI and UIKit only, not web) and `theme-f
 
 ### Phase 0: baseline
 
-1. Commit the current staged client work on `amr/mobile-ui` yourself, so the rebuild has a
+1. Commit the current staged client work on `amr/mobile-ui`, so the rebuild has a
    clean starting point.
 2. Run `node tests/protocols.test.js` and the two-phone flow by hand (`node server/server.js`,
    two browsers on `/`). Everything must work before the rebuild starts.

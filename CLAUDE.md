@@ -27,5 +27,9 @@ runs on a laptop and phones connect to it from the browser.
   team members own them.
 - Comments explain each function in plain words, with a Java comparison where it helps
   (the team writes Java).
-- Do not commit or push; the user commits. Never add Co-Authored-By, "Generated with
-  Claude Code" or session lines to commit messages or PRs.
+- Claude Code commits and pushes after the user approves each phase: small logical
+  commits with short plain messages, pushed to `origin amr/mobile-ui`. Never commit
+  anything under `server/`, `protocols/` or `db/` unless the phase says so, and never
+  commit `.claude/settings.local.json`, `node_modules/` or screenshots.
+- Never add Co-Authored-By, "Generated with Claude Code" or session links to commit
+  messages or PRs. After each commit, check `git log -1 --format=%B` for them.
