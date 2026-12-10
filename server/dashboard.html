@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!--
+  dashboard.html (M1). Served at /dashboard. Asks the server for GET /stats
+  once every second and shows the numbers. Kept plain on purpose.
+-->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server dashboard</title>
+</head>
+<body>
+  <h1>Server dashboard</h1>
+  <table border="1" cellpadding="6">
+    <tr><td>Active WebSocket clients</td><td id="wsClients">-</td></tr>
+    <tr><td>Held poll requests</td><td id="heldPolls">-</td></tr>
+    <tr><td>Total messages</td><td id="totalMessages">-</td></tr>
+    <tr><td>Messages per second</td><td id="messagesPerSecond">-</td></tr>
+  </table>
+  <p id="status">loading...</p>
+
+  <script>
+    // Fetches /stats and writes each number into the table cell with the same id.
+    async function refresh() {
+      try {
+        const response = await fetch('/stats');
+        const stats = await response.json();
+        for (const name of Object.keys(stats)) {
+          document.getElementById(name).textContent = stats[name];
+        }
+        document.getElementById('status').textContent = 'updated ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        document.getElementById('status').textContent = 'server not reachable';
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 1000); // every second
+  </script>
+</body>
+</html>

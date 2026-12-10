@@ -19,6 +19,7 @@
 
 // To switch to M2's database, change only this line.
 const storage = require('./storage-stub');
+const stats = require('./stats');
 
 // username -> that user's send function.  (Java: Map<String, Function<...>>)
 const onlineUsers = new Map();
@@ -199,6 +200,7 @@ function handleIncoming(message, reply) {
     reply(makeAck(message.id, message.from, 'duplicate')); // a resend: already handled
     return;
   }
+  stats.countMessage(); // only new messages count, not resends
 
   // Push to every recipient who is online. Offline ones get it later from storage.
   let allDelivered = true;

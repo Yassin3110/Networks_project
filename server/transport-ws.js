@@ -102,11 +102,20 @@ function checkHeartbeats(wsServer) {
   }
 }
 
+// The WebSocket server, created by attach(). Kept here so countClients can read it.
+let wsServer = null;
+
 // Attaches the WebSocket server to the existing HTTP server (same port).
 function attach(httpServer) {
-  const wsServer = new WebSocketServer({ server: httpServer });
+  wsServer = new WebSocketServer({ server: httpServer });
   wsServer.on('connection', handleConnection);
   setInterval(() => checkHeartbeats(wsServer), HEARTBEAT_MS);
 }
 
-module.exports = { attach };
+// For the live stats: how many WebSocket connections are open right now.
+// wsServer.clients is a Set of all open sockets, kept up to date by ws.
+function countClients() {
+  return wsServer === null ? 0 : wsServer.clients.size;
+}
+
+module.exports = { attach, countClients };

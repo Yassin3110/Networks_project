@@ -182,4 +182,15 @@ function start() {
   setInterval(removeInactiveUsers, SWEEP_MS);
 }
 
-module.exports = { handleRequest, start };
+// For the live stats: how many poll requests are being held open right now.
+function countHeldPolls() {
+  let count = 0;
+  for (const state of pollUsers.values()) {
+    if (state.waiting !== null) {
+      count = count + 1;
+    }
+  }
+  return count;
+}
+
+module.exports = { handleRequest, start, countHeldPolls };

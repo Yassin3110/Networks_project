@@ -3,6 +3,7 @@
 // - Starts ONE HTTP server on port 3000, listening on all network interfaces (0.0.0.0).
 // - Serves the files in the client/ folder, so phones can open the web page.
 // - Sends POST /send and GET /poll to the long-polling transport (transport-poll.js).
+// - GET /stats returns live numbers as JSON; GET /dashboard shows them on a page.
 // - Attaches the WebSocket transport (transport-ws.js) to the same port.
 //   All message logic lives in core.js.
 // - On startup, prints this laptop's LAN IPv4 addresses so you know what to
@@ -16,6 +17,7 @@ const path = require('path');
 const os = require('os');
 const transportWs = require('./transport-ws');
 const transportPoll = require('./transport-poll');
+const stats = require('./stats');
 
 const PORT = 3000;
 const HOST = '0.0.0.0'; // 0.0.0.0 means "accept connections on every network card", not just localhost
@@ -23,6 +25,7 @@ const HOST = '0.0.0.0'; // 0.0.0.0 means "accept connections on every network ca
 // Absolute path of the client/ folder. __dirname is the folder this file is in (server/).
 const CLIENT_DIR = path.join(__dirname, '..', 'client');
 const PROTOCOLS_DIR = path.join(__dirname, '..', 'protocols');
+const DASHBOARD_FILE = path.join(__dirname, 'dashboard.html');
 
 // File extension -> Content-Type header, so the browser knows how to treat each file.
 const CONTENT_TYPES = {
@@ -107,10 +110,44 @@ function printAddresses() {
   }
 }
 
-// Every normal HTTP request comes here. The polling transport gets the first
-// chance (/send and /poll); anything else is a file from client/.
+// ---------- Live stats ----------
+
+// GET /stats: the current numbers as JSON.
+function sendStats(res) {
+  const body = {
+    wsClients: transportWs.countClients(),
+    heldPolls: transportPoll.countHeldPolls(),
+    totalMessages: stats.totalMessages(),
+    messagesPerSecond: stats.messagesPerSecond(),
+  };
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+// GET /dashboard: a plain page that shows /stats, refreshed every second.
+function sendDashboard(res) {
+  fs.readFile(DASHBOARD_FILE, (err, data) => {
+    if (err) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('Dashboard file missing');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(data);
+  });
+}
+
+// ---------- Routing ----------
+
+// Every normal HTTP request comes here: first /stats and /dashboard, then the
+// polling transport (/send and /poll); anything else is a file from client/.
 function handleHttpRequest(req, res) {
-  if (!transportPoll.handleRequest(req, res)) {
+  const urlPath = req.url.split('?')[0];
+  if (urlPath === '/stats') {
+    sendStats(res);
+  } else if (urlPath === '/dashboard') {
+    sendDashboard(res);
+  } else if (!transportPoll.handleRequest(req, res)) {
     serveStaticFile(req, res);
   }
 }
