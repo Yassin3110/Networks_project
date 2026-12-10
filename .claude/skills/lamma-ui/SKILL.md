@@ -18,6 +18,8 @@ this skill wins.
   `renderVals()` script at the bottom of each file.
 - `design/tokens.app.css` = `client/css/tokens.css`: every colour, radius and font.
 - `docs/ui-build-plan.md`: phases, screen-to-code map, server dependencies, demo data.
+- `client/js/demo.js`: the boards' demo evening. `/?demo=1&screen=login|chats|chat|trip|group|newgroup`
+  opens a screen filled exactly like `design/screens/`. Demo mode never connects or saves.
 
 ## Design system
 
@@ -61,6 +63,43 @@ token names; never branch on the theme in CSS except in `tokens.css`.
 - Unbounded (800) only for screen titles and the "lamma" wordmark.
 - Fonts are self-hosted in `client/fonts/`; never load them from the internet.
 
+**Feature flags.** `client/js/config.js` holds `FEATURES` (`groups`, `accounts`, `presence`,
+`tripDetails`, `demo`) for things the server cannot do yet. Mark such markup with
+`data-feature="<flag>"`; `applyFeatures()` hides it while the flag is off. Never show a
+feature with made-up data in the real app. Controls the design shows but that do nothing yet
+get `data-feature="demo"` (visible only in demo mode): no dead buttons in the real app.
+
+**Patterns from Phase 2.**
+- Hide or show with `el.toggleAttribute('hidden', bool)`, not `el.hidden`: SVG icons have no
+  `.hidden` property, so `svg.hidden = true` silently does nothing.
+- Times: always `Util.time()` (21:43) and `Util.timeExact()` (21:43:07.120), 24-hour on every
+  phone. "Now" is `Clock.now()`, frozen in demo mode. Never `toLocaleTimeString`.
+- Ticks: ✓ and ✓✓ are inline SVG (`makeTick` in `app.js`), sized in em so they follow the
+  text (✓✓ about 15.5 x 5.5 px next to 11 px text). ◷ (sending) stays a glyph. In the chat
+  list, a failed last message shows "Not sent" in `--red-text` instead of a tick.
+- Chat list preview: one-to-one chats show ticks and no "You:"; groups start every preview
+  with the sender, "You:" for mine.
+- Bubbles use `box-sizing: content-box` (as on the boards): `max-width: 78%` is the text width
+  and the padding comes on top. Buttons stay border-box.
+- Message spacing: a chat with one person adds 6 px after a pause of 2 minutes or more, and
+  before the ringed (selected) message; a group adds 4 px when the talk switches between my
+  side and theirs.
+- Avatars: the four demo names have their own `--avatar-*` token; anyone else hashes onto one
+  of them (`Util.avatarColor`). A group takes its creator's colour.
+- Message text goes in with `textContent` / `createTextNode` only (`fillText` in `app.js`).
+  Text between backticks becomes a `.code-inline` span, still as text. `innerHTML` is only
+  for fixed SVG strings written in the code, never for anything a user typed.
+- Code font: `ui-monospace, Menlo, Consolas, monospace`.
+- The trip sheet frame is the real encoded frame (`JsonProtocol` / `PipeProtocol`), split
+  into no-wrap `.seg` pieces with `<wbr>` between, so lines break only after a comma or a
+  pipe; the piece holding the message text is `inline-block` and wraps inside only when it
+  is longer than a whole line.
+- Touch targets: controls drawn smaller than 44 px (pickers, chips, "Got it", close, small
+  theme switch) get an invisible `::after` hit area of at least 44 px; options side by side
+  in a track only grow up and down.
+- Hover: `.press:hover` darkens (`brightness(.95)`) and only on devices that hover
+  (`@media (hover:hover)`), so white on `--accent` stays above 4.5:1.
+
 **Hard rules.**
 - No gradients of any kind.
 - No hex colours outside `tokens.css`.
@@ -80,7 +119,9 @@ Use the webapp-testing skill (Playwright):
    Screenshot each screen and compare it with `design/screens/`. Report the differences.
 2. **Contrast.** For every text node, compare its colour with the rendered pixels behind it:
    hide the text and screenshot. It needs ≥ 4.5:1, or ≥ 3:1 at 24 px and up, or 18.66 px
-   and bold. Glass makes the background vary, so measure pixels, not CSS.
+   and bold. Glass makes the background vary, so measure pixels, not CSS. Clip each text box
+   to its overflow-hidden parents and skip text covered by a scrim. Measure at rest (mouse
+   away), then again with each tappable element hovered.
 3. **Grep.**
    - `gradient` in `client/`: none.
    - Hex outside `tokens.css`: none.
@@ -88,6 +129,15 @@ Use the webapp-testing skill (Playwright):
 4. **No console errors.** The theme switch flips every screen and persists across a reload.
 5. **Live flow.** Two browsers, one on JSON and one on Pipe, exchange messages. Then close
    one, send twice from the other, reopen it: two messages arrive, with no duplicates.
+6. **Pixel diff.** Each demo screen against its PNG (Playwright `timezone_id='Africa/Cairo'`),
+   with a heat map; explain every region that differs.
+7. **Live mode with flags off.** Hidden features stay hidden; the status pill shows the
+   measured round trip; switching format, a failed message (tap to resend), logout and a
+   reload inside a chat all work.
+8. **Touch targets.** Every visible control smaller than 44 px is still hit at its 44 px edges
+   (`elementFromPoint`).
+9. **Text is never HTML.** Send `<img src=x onerror=alert(1)>` and `` `<b>x</b>` ``: they show
+   as plain text in the bubble, the list preview and the trip sheet, with no dialog.
 
 ## Tweaking
 
