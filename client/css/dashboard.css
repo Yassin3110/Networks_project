@@ -1,0 +1,279 @@
+/* dashboard.css - the lamma server dashboard (design/boards/Dashboard.dc.html).
+   Load order: css/tokens.css first (colours, fonts and the shared materials
+   .glass .tinted .thumb .press .card), then this file.
+   Same rules as app.css: no hex here, flat fills only, values from the board.
+
+   Sections:
+     1. Base
+     2. Side menu
+     3. Header and key figures
+     4. Chart
+     5. JSON vs Pipe
+     6. Connected phones
+     7. Event log */
+
+
+/* ================================================================
+   1. Base
+   ================================================================ */
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+[hidden] { display: none !important; }
+a { color: var(--accent-text); }
+.nowrap { white-space: nowrap; }
+.inner { background: var(--surface-2); border: 1px solid var(--line); }
+.fill-on-accent { fill: var(--on-accent); }
+.fill-yellow { fill: var(--yellow); }
+
+.page { min-height: 100vh; display: flex; flex-wrap: wrap; }
+
+.card { border-radius: var(--r-card); }
+.card-title { margin: 0; font-size: 16px; }
+.card-sub { margin: 4px 0 14px; font-size: 13px; color: var(--text-2); }
+.row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 14px; }
+.row > section { box-sizing: content-box; } /* as on the board: padding comes on top of the flex size */
+.figures + .row, .no-stats + .row { margin-top: 16px; } /* the chart row sits 16 px under the figures, as on the board */
+
+
+/* ================================================================
+   2. Side menu
+   ================================================================ */
+
+.side {
+  flex: 1 1 220px;
+  max-width: 260px;
+  border-radius: 0;
+  border-width: 0 1px 0 0;
+  padding: 24px 18px;
+  color: var(--text);
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-tile {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--accent);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.wordmark { font-family: var(--font-title); font-weight: 800; font-size: 20px; }
+.server-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--on-yellow);
+  background: var(--yellow);
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+}
+
+.side-nav { margin-top: 28px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+.side-nav a {
+  color: var(--text-2);
+  text-decoration: none;
+  padding: 11px 12px;
+  border-radius: var(--r-btn);
+}
+.side-nav a.thumb { color: var(--text); }
+
+.open-card {
+  margin-top: 28px;
+  border-radius: var(--r-card);
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.open-card strong { color: var(--text); font-size: 15px; overflow-wrap: anywhere; }
+
+.theme-wide {
+  margin-top: 14px;
+  width: 100%;
+  height: 44px;
+  border-radius: var(--r-btn);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text);
+  font: 600 14px var(--font-body);
+}
+
+
+/* ================================================================
+   3. Header and key figures
+   ================================================================ */
+
+.content { flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.head-text { flex: 1 1 320px; }
+.page-title { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 30px; letter-spacing: -0.8px; }
+.head-sub { margin: 6px 0 0; font-size: 14px; color: var(--text-2); }
+
+/* "All phones answering heartbeats" (green), or how many are not (red). */
+.beat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--green-soft);
+  border: 1px solid var(--green-line);
+  color: var(--green-text);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+.beat-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.beat-pill.late { background: var(--red-soft); border-color: var(--red-line); color: var(--red-text); }
+.beat-pill.late .dot { background: var(--red-line); }
+
+.no-stats { margin-top: 18px; padding: 18px 20px; max-width: 640px; }
+.no-stats p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+
+.figures {
+  margin-top: 18px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.figure { white-space: nowrap; }
+.figure strong { font-size: 20px; font-weight: 600; color: var(--text); }
+/* Messages waiting for someone who is offline: needs attention. */
+.figure.waiting { background: var(--yellow); color: var(--on-yellow); padding: 2px 12px; border-radius: var(--r-pill); }
+.figure.waiting strong { color: var(--on-yellow); }
+
+
+/* ================================================================
+   4. Chart: one stack per minute, Pipe on top of JSON
+   ================================================================ */
+
+.chart-card { flex: 2 1 480px; min-width: 0; padding: 18px 20px; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.legend { font-size: 12px; color: var(--text-2); display: flex; gap: 14px; }
+.legend > span { display: flex; align-items: center; gap: 5px; }
+.key { width: 10px; height: 10px; border-radius: 3px; }
+.key.json { background: var(--json); }
+.key.pipe { background: var(--pipe); }
+
+.chart { margin-top: 14px; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 8px; }
+.y-axis { position: relative; height: 192px; font-size: 11px; color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
+.y-axis span { position: absolute; right: 0; }
+.y-top { top: 14px; }
+.y-mid { top: 99px; }
+.y-zero { top: 184px; }
+.plot { position: relative; height: 192px; }
+.grid-line { position: absolute; left: 0; right: 0; }
+.grid-line.top { top: 22px; border-top: 1.5px dashed var(--text-3); }
+.grid-line.mid { top: 107px; border-top: 1px solid var(--line-soft); }
+.grid-line.base { top: 191px; border-top: 1px solid var(--line); }
+.peak-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+.bars { position: absolute; left: 0; right: 0; top: 22px; bottom: 1px; display: flex; align-items: flex-end; gap: 4px; }
+.bar { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.stack { width: 100%; display: flex; flex-direction: column; border-radius: 4px 4px 0 0; overflow: hidden; }
+.stack .pipe { background: var(--pipe); }
+.stack .json { flex: 1; background: var(--json); }
+.x-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); margin-top: 8px; }
+
+
+/* ================================================================
+   5. JSON vs Pipe
+   ================================================================ */
+
+.compare-card { flex: 1 1 300px; min-width: 0; padding: 18px 20px; }
+.compare { display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
+.compare-head { display: flex; justify-content: space-between; gap: 8px; }
+.compare .label { font-weight: 600; }
+.compare-head strong { font-weight: 700; }
+.meter { display: grid; grid-template-columns: 40px 1fr 56px; align-items: center; column-gap: 8px; margin-top: 4px; }
+.meter:first-child { margin-top: 6px; }
+.meter-track { height: 10px; border-radius: var(--r-pill); background: var(--track); }
+.meter-fill { display: block; height: 10px; border-radius: var(--r-pill); }
+.meter-fill.json { background: var(--json); }
+.meter-fill.pipe { background: var(--pipe); }
+.meter-value { text-align: right; font-weight: 700; white-space: nowrap; }
+.compare-note { font-size: 12px; line-height: 1.5; color: var(--text-2); border-radius: var(--r-card); padding: 10px 12px; }
+
+
+/* ================================================================
+   6. Connected phones
+   ================================================================ */
+
+.phones-card { flex: 2 1 480px; min-width: 0; padding: 16px 6px 6px; }
+.phones-card .card-title { margin: 0 14px 8px; }
+.table-wrap { overflow-x: auto; }
+.t { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.t thead th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.t td, .t tbody th { padding: 12px 14px; border-bottom: 1px solid var(--line-soft); }
+.t tbody tr:last-child td, .t tbody tr:last-child th { border-bottom: none; }
+.t tbody th { text-align: left; font-weight: 700; }
+.t .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.t .tabular { font-variant-numeric: tabular-nums; }
+.w-user { width: 18%; }
+.w-address { width: 22%; }
+.w-format { width: 15%; }
+.w-since { width: 13%; }
+.w-count, .w-beat { width: 16%; }
+.t thead .num { text-align: right; }
+
+.format-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+}
+.format-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; }
+.format-pill.json { background: var(--json-soft); border: 1px solid var(--json); }
+.format-pill.json::before { background: var(--json); }
+.format-pill.pipe { background: var(--pipe-soft); border: 1px solid var(--pipe); }
+.format-pill.pipe::before { background: var(--pipe); }
+
+.beat { color: var(--green-text); font-weight: 600; }
+.beat.late { color: var(--red-text); }
+
+
+/* ================================================================
+   7. Event log
+   ================================================================ */
+
+.log-card {
+  flex: 1 1 300px;
+  min-width: 0;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  color: var(--code-text);
+  border-radius: var(--r-card);
+  padding: 16px 18px;
+}
+.log-card .card-title { margin-bottom: 10px; }
+.log-lines { font: 12px/1.75 ui-monospace, Menlo, Consolas, monospace; max-height: 320px; overflow-y: auto; }
+.log-lines .when { color: var(--code-dim); }
+.log-lines .ok { color: var(--code-key); }
+.log-lines .warn { color: var(--code-str); }
