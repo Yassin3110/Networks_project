@@ -9,11 +9,11 @@
 // message arrives, or with an empty list after 25 seconds. Either way the
 // phone immediately asks again, so there is almost always one request waiting.
 //
-// Each polling user has a "mailbox" of messages sent to them. A message stays
-// in the mailbox until the phone confirms it received it: the next poll's
-// "after" is the id of the last message the phone got, and everything up to
-// and including that id is removed. So if a response is lost on the way
-// (Wi-Fi drops), the phone simply gets those messages again on its next poll.
+// Messages wait in storage (see core.js) until the phone confirms it got them:
+// the next poll's "after" is the id of the last message the phone received,
+// and that message and everything before it are marked delivered. So if a
+// response is lost on the way (Wi-Fi drops), the phone simply gets those
+// messages again on its next poll.
 
 const core = require('./core');
 
@@ -23,10 +23,9 @@ const SWEEP_MS = 10000;          // how often we look for offline users
 const MAX_BODY_BYTES = 64 * 1024; // refuse POST bodies bigger than 64 KB
 
 // username -> that user's polling state:
-// { username, waiting, timer, mailbox, lastSeen, send }
+// { username, waiting, timer, lastSeen, send }
 //   waiting  = the held response object (res), or null if no request is waiting
 //   timer    = the 25-second timeout of the waiting request
-//   mailbox  = messages for this user that the phone has not confirmed yet
 //   lastSeen = time (ms) of the user's last poll activity
 //   send     = the send function we register in core.js for this user
 const pollUsers = new Map();
@@ -47,44 +46,33 @@ function sendJson(res, status, body) {
 function getPollUser(username) {
   let state = pollUsers.get(username);
   if (state === undefined) {
-    state = { username: username, waiting: null, timer: null, mailbox: [], lastSeen: Date.now(), send: null };
-    // The core calls this to deliver a message to this user.
-    state.send = (message) => addToMailbox(state, message);
+    state = { username: username, waiting: null, timer: null, lastSeen: Date.now(), send: null };
+    // The core calls this to push a message to this user.
+    state.send = (message) => pushToPoller(state, message);
     pollUsers.set(username, state);
-    core.replayPending(username, state.send);
   }
   return state;
 }
 
-// Puts a message in the user's mailbox, and answers their waiting request if there is one.
-function addToMailbox(state, message) {
-  state.mailbox.push(message);
-  if (state.waiting !== null) {
-    answerPoll(state);
+// If a request is being held, answer it with this message and return true.
+// If not (the phone is between two polls), return false: the message is
+// already in storage, and the phone's next poll will fetch it.
+function pushToPoller(state, message) {
+  if (state.waiting === null) {
+    return false;
   }
+  answerPoll(state, [message]);
   return true;
 }
 
-// Removes the messages the phone already has: everything up to and including lastId.
-// If lastId is not in the mailbox, nothing is removed.
-function dropSeenMessages(state, lastId) {
-  // findIndex returns the position of the first message whose id equals lastId, or -1.
-  const index = state.mailbox.findIndex((message) => message.id === lastId);
-  if (index !== -1) {
-    for (const message of state.mailbox.splice(0, index + 1)) {
-      core.confirmDelivered(state.username, message.id);
-    }
-  }
-}
-
-// Answers the waiting request with everything in the mailbox (possibly an empty list).
-function answerPoll(state) {
+// Answers the waiting request with a list of messages (possibly empty).
+function answerPoll(state, messages) {
   clearTimeout(state.timer);
   const res = state.waiting;
   state.waiting = null;
   state.timer = null;
   state.lastSeen = Date.now();
-  sendJson(res, 200, state.mailbox);
+  sendJson(res, 200, messages);
 }
 
 // Runs when a held request's connection closes. If we had not answered it yet,
@@ -111,22 +99,19 @@ function handlePoll(res, url) {
   core.registerUser(username, state.send); // polling = being online
   state.lastSeen = Date.now();
 
-  const after = url.searchParams.get('after');
-  if (after) {
-    dropSeenMessages(state, after);
-  }
-  // Only one waiting request per user: if an older one is still held, answer it now.
+  // Only one waiting request per user: if an older one is still held, end it now.
   if (state.waiting !== null) {
-    answerPoll(state);
+    answerPoll(state, []);
   }
 
   state.waiting = res;
-  if (state.mailbox.length > 0) {
-    answerPoll(state); // messages are already waiting: answer immediately
+  const missed = core.fetchForPoll(username, url.searchParams.get('after'));
+  if (missed.length > 0) {
+    answerPoll(state, missed); // messages are already waiting: answer immediately
     return;
   }
   // Nothing yet: hold the request until a message arrives or 25 seconds pass.
-  state.timer = setTimeout(() => answerPoll(state), POLL_TIMEOUT_MS);
+  state.timer = setTimeout(() => answerPoll(state, []), POLL_TIMEOUT_MS);
   res.on('close', () => handlePollClosed(state, res));
 }
 
@@ -197,4 +182,15 @@ function start() {
   setInterval(removeInactiveUsers, SWEEP_MS);
 }
 
-module.exports = { handleRequest, start };
+// For the live stats: how many poll requests are being held open right now.
+function countHeldPolls() {
+  let count = 0;
+  for (const state of pollUsers.values()) {
+    if (state.waiting !== null) {
+      count = count + 1;
+    }
+  }
+  return count;
+}
+
+module.exports = { handleRequest, start, countHeldPolls };

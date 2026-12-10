@@ -12,7 +12,9 @@ const core = require('./core');
 const json = require('../protocols/json');
 const pipe = require('../protocols/pipe');
 
-const HEARTBEAT_MS = 10000; // check every 10 seconds that each phone is still there
+// Check every 5 seconds that each phone is still there. A phone that misses
+// one ping is closed at the next check, so a dead phone is removed within 5-10 s.
+const HEARTBEAT_MS = 5000;
 
 // Called for every message from one client.
 // "client" holds this connection's info: { socket, address, username, send }.
@@ -102,11 +104,20 @@ function checkHeartbeats(wsServer) {
   }
 }
 
+// The WebSocket server, created by attach(). Kept here so countClients can read it.
+let wsServer = null;
+
 // Attaches the WebSocket server to the existing HTTP server (same port).
 function attach(httpServer) {
-  const wsServer = new WebSocketServer({ server: httpServer });
+  wsServer = new WebSocketServer({ server: httpServer });
   wsServer.on('connection', handleConnection);
   setInterval(() => checkHeartbeats(wsServer), HEARTBEAT_MS);
 }
 
-module.exports = { attach };
+// For the live stats: how many WebSocket connections are open right now.
+// wsServer.clients is a Set of all open sockets, kept up to date by ws.
+function countClients() {
+  return wsServer === null ? 0 : wsServer.clients.size;
+}
+
+module.exports = { attach, countClients };

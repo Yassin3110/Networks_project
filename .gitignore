@@ -3,3 +3,11 @@ node_modules/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Database files (created when the server runs)
+*.sqlite
+
+# Editor and Python leftovers
+.venv/
+.idea/
+__pycache__/
