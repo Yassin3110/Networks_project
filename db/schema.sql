@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS messages (
     recipient_id INTEGER REFERENCES users(user_id),
     group_id INTEGER REFERENCES chat_groups(group_id),
     text TEXT NOT NULL,
+    timestamp INTEGER,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CHECK ((recipient_id IS NULL) <> (group_id IS NULL))
     );

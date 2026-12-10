@@ -1,3 +1,4 @@
+// storage.js - message storage, offline replay, ACKs and history
 const { getDb } = require('./database');
 
 const fail = (error) => ({ ok: false, error });
@@ -16,6 +17,7 @@ function memberExists(db, userId, groupId) {
         .get(userId, groupId) !== undefined;
 }
 
+// one 'pending' delivery row per recipient (group: every member except the sender)
 function createDeliveries(db, seq, senderId, recipientId, groupId) {
     let recipients;
     if (groupId === null) {
@@ -31,14 +33,17 @@ function createDeliveries(db, seq, senderId, recipientId, groupId) {
     return recipients;
 }
 
-function saveMessage({ msgId, senderId, text, recipientId = null, groupId = null }) {
+function saveMessage({ msgId, senderId, text, recipientId = null, groupId = null, timestamp = null }) {
+    // 1. check the input
     if (typeof msgId !== 'string' || msgId.trim() === '') return fail('msgId is required');
     msgId = msgId.trim();
     if (typeof text !== 'string' || text.trim() === '') return fail('message text is required');
     if ((recipientId === null) === (groupId === null)) {
         return fail('give exactly one of recipientId or groupId');
     }
+    timestamp = Number.isFinite(timestamp) ? timestamp : null;
 
+    // 2. check that the people and the group exist
     const db = getDb();
     if (!userExists(db, senderId)) return fail('sender does not exist');
     if (recipientId !== null && !userExists(db, recipientId)) return fail('recipient does not exist');
@@ -47,15 +52,16 @@ function saveMessage({ msgId, senderId, text, recipientId = null, groupId = null
         if (!memberExists(db, senderId, groupId)) return fail('sender is not a member of this group');
     }
 
+    // 3. insert + deliveries together (all or nothing)
     const write = db.transaction(() => {
         const result = db
             .prepare(
-                'INSERT OR IGNORE INTO messages (msg_id, sender_id, recipient_id, group_id, text) ' +
-                'VALUES (?, ?, ?, ?, ?)'
+                'INSERT OR IGNORE INTO messages (msg_id, sender_id, recipient_id, group_id, text, timestamp) ' +
+                'VALUES (?, ?, ?, ?, ?, ?)'
             )
-            .run(msgId, senderId, recipientId, groupId, text);
+            .run(msgId, senderId, recipientId, groupId, text, timestamp);
 
-        if (result.changes === 0) {
+        if (result.changes === 0) {                       // msg_id already exists
             const old = db
                 .prepare('SELECT seq, sender_id FROM messages WHERE msg_id = ?')
                 .get(msgId);
@@ -72,21 +78,23 @@ function saveMessage({ msgId, senderId, text, recipientId = null, groupId = null
     return write();
 }
 
+// everything this user has not acknowledged yet, oldest first
 function getPending(userId) {
     return getDb()
         .prepare(
             `SELECT m.seq, m.msg_id AS msgId, m.sender_id AS senderId,
-              u.username AS senderName, m.group_id AS groupId,
-              m.text, m.created_at AS createdAt
-       FROM deliveries d
-       JOIN messages m ON m.seq = d.seq
-       JOIN users u ON u.user_id = m.sender_id
-       WHERE d.recipient_id = ? AND d.status != 'acked'
-       ORDER BY m.seq ASC`
+                    u.username AS senderName, m.group_id AS groupId,
+                    m.text, m.timestamp, m.created_at AS createdAt
+             FROM deliveries d
+                      JOIN messages m ON m.seq = d.seq
+                      JOIN users u ON u.user_id = m.sender_id
+             WHERE d.recipient_id = ? AND d.status != 'acked'
+             ORDER BY m.seq ASC`
         )
         .all(userId);
 }
 
+// true if a delivery was updated; safe to call twice
 function markAcked(seq, userId) {
     const result = getDb()
         .prepare("UPDATE deliveries SET status = 'acked' WHERE seq = ? AND recipient_id = ?")
@@ -94,6 +102,7 @@ function markAcked(seq, userId) {
     return result.changes > 0;
 }
 
+// one conversation, oldest first (direct: contactId, group: groupId)
 function getHistory({ userId, contactId = null, groupId = null, limit = 50, beforeSeq = null }) {
     if ((contactId === null) === (groupId === null)) return [];
     const db = getDb();
@@ -101,7 +110,7 @@ function getHistory({ userId, contactId = null, groupId = null, limit = 50, befo
     let where;
     const params = [];
     if (groupId !== null) {
-        if (!memberExists(db, userId, groupId)) return [];
+        if (!memberExists(db, userId, groupId)) return [];   // non-members see nothing
         where = 'm.group_id = ?';
         params.push(groupId);
     } else {
@@ -116,45 +125,14 @@ function getHistory({ userId, contactId = null, groupId = null, limit = 50, befo
 
     const rows = db
         .prepare(
-            `SELECT m.seq,
-                    m.msg_id     AS msgId,
-                    m.sender_id  AS senderId,
-                    u.username   AS senderName,
-                    m.group_id   AS groupId,
-                    m.text,
-                    m.created_at AS createdAt
-             FROM messages m
-                      JOIN users u ON u.user_id = m.sender_id
-             WHERE ${where}
-             ORDER BY m.seq DESC LIMIT ?`
+            `SELECT m.seq, m.msg_id AS msgId, m.sender_id AS senderId,
+                    u.username AS senderName, m.group_id AS groupId,
+                    m.text, m.timestamp, m.created_at AS createdAt
+             FROM messages m JOIN users u ON u.user_id = m.sender_id
+             WHERE ${where} ORDER BY m.seq DESC LIMIT ?`
         )
         .all(...params);
-    return rows.reverse();
-
+    return rows.reverse();                                 // back to oldest-first
 }
-
 
 module.exports = { saveMessage, getPending, markAcked, getHistory };
-
-if (require.main === module) {
-    const { register } = require('./accounts');
-    const ali = register('ali', 'secret123').userId;
-    const bob = register('bob', 'secret123').userId;
-
-    console.log(saveMessage({ msgId: 'm1', senderId: ali, text: 'hi bob', recipientId: bob }));
-    console.log(saveMessage({ msgId: 'm1', senderId: ali, text: 'hi bob', recipientId: bob }));
-    console.log(saveMessage({ msgId: 'm1', senderId: bob, text: 'hijack', recipientId: ali }));
-    console.log(saveMessage({ msgId: 'm2', senderId: ali, text: 'x', recipientId: 999 }));
-    console.log(saveMessage({ msgId: 'm3', senderId: ali, text: 'x' }));
-    console.log(saveMessage({ msgId: 'm4', senderId: ali, text: '   ', recipientId: bob }));
-    console.log(getPending(bob));
-    console.log(getPending(ali));
-    console.log(markAcked(1, bob));
-    console.log(getPending(bob));
-    console.log(markAcked(99, bob));
-    console.log(markAcked(1, ali));
-    saveMessage({ msgId: 'm5', senderId: bob, text: 'hi ali', recipientId: ali });
-    console.log(getHistory({ userId: ali, contactId: bob }).map((m) => m.text));
-    console.log(getHistory({ userId: bob, contactId: ali }).map((m) => m.text));
-    console.log(getHistory({ userId: ali, contactId: bob, limit: 1 }).map((m) => m.text));
-}
