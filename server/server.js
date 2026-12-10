@@ -22,6 +22,7 @@ const HOST = '0.0.0.0'; // 0.0.0.0 means "accept connections on every network ca
 
 // Absolute path of the client/ folder. __dirname is the folder this file is in (server/).
 const CLIENT_DIR = path.join(__dirname, '..', 'client');
+const PROTOCOLS_DIR = path.join(__dirname, '..', 'protocols');
 
 // File extension -> Content-Type header, so the browser knows how to treat each file.
 const CONTENT_TYPES = {
@@ -55,8 +56,13 @@ function serveStaticFile(req, res) {
 
   // Build the full file path, then make sure it is still INSIDE client/.
   // This blocks tricks like "/../server/server.js" from reading other files.
-  const filePath = path.join(CLIENT_DIR, urlPath);
-  if (!filePath.startsWith(CLIENT_DIR + path.sep)) {
+  let baseDir = CLIENT_DIR;
+  if (urlPath.startsWith('/protocols/')) {
+    baseDir = PROTOCOLS_DIR;
+    urlPath = urlPath.slice('/protocols'.length);
+  }
+  const filePath = path.join(baseDir, urlPath);
+  if (!filePath.startsWith(baseDir + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden');
     return;

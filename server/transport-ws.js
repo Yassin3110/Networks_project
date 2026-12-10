@@ -9,15 +9,17 @@
 
 const { WebSocketServer, WebSocket } = require('ws');
 const core = require('./core');
+const json = require('../protocols/json');
+const pipe = require('../protocols/pipe');
 
 const HEARTBEAT_MS = 10000; // check every 10 seconds that each phone is still there
 
 // Called for every message from one client.
 // "client" holds this connection's info: { socket, address, username, send }.
 function handleMessage(client, data) {
-  const message = core.parseMessage(data.toString());
+  const message = client.protocol.decode(data.toString());
   if (message === null) {
-    client.send(core.makeError(null, client.username, 'Message must be a JSON object'));
+    client.send(core.makeError(null, client.username, 'Message could not be decoded as ' + client.protocol.name));
     return;
   }
   if (message.type === 'hello') {
@@ -53,6 +55,11 @@ function handleClose(client) {
   }
 }
 
+function pickProtocol(req) {
+  const format = new URL(req.url, 'http://localhost').searchParams.get('format');
+  return format === 'pipe' ? pipe : json;
+}
+
 // Called once for every new WebSocket connection.
 function handleConnection(socket, req) {
   const client = {
@@ -60,6 +67,7 @@ function handleConnection(socket, req) {
     address: req.socket.remoteAddress + ':' + req.socket.remotePort,
     username: null, // unknown until the client sends "hello"
     send: null,
+    protocol: pickProtocol(req),
   };
 
   // The send function the core uses to push a message to this phone.
@@ -67,11 +75,11 @@ function handleConnection(socket, req) {
     if (socket.readyState !== WebSocket.OPEN) {
       return false; // connection is closing or closed
     }
-    socket.send(JSON.stringify(message));
+    socket.send(client.protocol.encode(message));
     return true;
   };
 
-  console.log('[ws] connected:', client.address);
+  console.log('[ws] connected:', client.address, 'using', client.protocol.name);
   socket.isAlive = true; // JavaScript lets us add our own field to an object
   socket.on('pong', () => { socket.isAlive = true; });
   socket.on('message', (data) => handleMessage(client, data));

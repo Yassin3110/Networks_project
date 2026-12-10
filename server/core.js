@@ -12,6 +12,9 @@
 // username -> that user's send function.  (Java: Map<String, Function<...>>)
 const onlineUsers = new Map();
 
+const acceptedIds = new Map();
+const pending = new Map();
+
 // ---------- Building messages ----------
 
 // Builds a message that comes from the server itself (an ack or an error).
@@ -80,6 +83,7 @@ function handleHello(message, sendFunction) {
   }
   registerUser(message.from, sendFunction);
   sendFunction(makeAck(message.id || null, message.from, 'hello ' + message.from));
+  replayPending(message.from, sendFunction);
   return message.from;
 }
 
@@ -112,16 +116,59 @@ function deliverTo(username, message) {
   return sendFunction(message);
 }
 
+// ---------- Pending messages ----------
+
+function addPending(username, message) {
+  if (!pending.has(username)) {
+    pending.set(username, new Map());
+  }
+  pending.get(username).set(message.id, message);
+}
+
+function confirmDelivered(username, id) {
+  const box = pending.get(username);
+  if (box !== undefined) {
+    box.delete(id);
+  }
+}
+
+function replayPending(username, sendFunction) {
+  const box = pending.get(username);
+  if (box === undefined) {
+    return;
+  }
+  for (const message of box.values()) {
+    sendFunction(message);
+  }
+}
+
 // ---------- Main entry point ----------
 
 // Handles one message from a client (already parsed from JSON).
 // "reply" is the function used to answer the sender (with an ack or error).
 function handleIncoming(message, reply) {
+  if (message.type === 'ack') {
+    if (isNonEmptyString(message.id) && isNonEmptyString(message.from)) {
+      confirmDelivered(message.from, message.id);
+    }
+    return;
+  }
+
   const problem = findSendProblem(message);
   if (problem !== null) {
     reply(makeError(message.id || null, message.from || null, problem));
     return;
   }
+
+  if (acceptedIds.has(message.id)) {
+    if (acceptedIds.get(message.id) !== message.from) {
+      reply(makeError(message.id, message.from, 'id already used by another user'));
+    } else {
+      reply(makeAck(message.id, message.from, 'duplicate'));
+    }
+    return;
+  }
+  acceptedIds.set(message.id, message.from);
 
   // The recipient gets a copy of the message with type "deliver".
   const deliverMessage = {
@@ -132,11 +179,12 @@ function handleIncoming(message, reply) {
     text: message.text,
     timestamp: message.timestamp,
   };
+  addPending(message.to, deliverMessage);
   const delivered = deliverTo(message.to, deliverMessage);
-  console.log('[core]', message.from, '->', message.to, delivered ? '(delivered)' : '(recipient offline)');
+  console.log('[core]', message.from, '->', message.to, delivered ? '(delivered)' : '(queued, recipient offline)');
 
   // Always tell the sender what happened to their message.
-  reply(makeAck(message.id, message.from, delivered ? 'delivered' : 'recipient offline'));
+  reply(makeAck(message.id, message.from, delivered ? 'delivered' : 'queued'));
 }
 
 // "module.exports" lists what other files may use, like "public" in Java.
@@ -146,6 +194,8 @@ module.exports = {
   registerUser,
   unregisterUser,
   deliverTo,
+  confirmDelivered,
+  replayPending,
   parseMessage,
   makeError,
 };
