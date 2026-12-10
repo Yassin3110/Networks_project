@@ -12,6 +12,7 @@
   let retryDelay = 1000;
   let retryTimer = null;
   let counter = 0;
+  let attempt = 0; // tries in a row that never connected; 0 after a working connection
 
   function protocol() {
     return format === 'pipe' ? window.PipeProtocol : window.JsonProtocol;
@@ -51,7 +52,7 @@
       socket.onclose = null;
       socket.close();
     }
-    setStatus('connecting');
+    setStatus('connecting', { attempt: attempt, retryInMs: 0 });
     const s = new WebSocket('ws://' + location.host + '/?format=' + format);
     s.onopen = () => handleOpen(s);
     s.onmessage = (event) => handleIncoming(s, event);
@@ -62,8 +63,10 @@
   function handleOpen(s) {
     if (s !== socket) return;
     retryDelay = 1000;
+    attempt = 0;
+    s.wasOpen = true;
     s.send(protocol().encode({ type: 'hello', id: makeId(), from: username, timestamp: Date.now() }));
-    setStatus('online');
+    setStatus('online', { attempt: 0, retryInMs: 0 });
     for (const id of outbox.keys()) {
       transmit(id);
     }
@@ -87,10 +90,14 @@
     }
   }
 
+  // A socket that opened and then dropped is not a failed try; one that never
+  // opened is. The status says which try failed and when the next one starts.
   function handleClose(s) {
     if (s !== socket) return;
-    setStatus('offline');
+    attempt = s.wasOpen ? 0 : attempt + 1;
+    const retryInMs = retryDelay;
     scheduleReconnect();
+    setStatus('offline', { attempt: attempt, retryInMs: retryInMs });
   }
 
   function scheduleReconnect() {
@@ -120,14 +127,17 @@
     return username + '-' + Date.now() + '-' + counter;
   }
 
-  function setStatus(status) {
-    statusListener(status);
+  // status: "connecting", "online" or "offline".
+  // info: { attempt, retryInMs }: failed tries in a row, and the wait before the next try.
+  function setStatus(status, info) {
+    statusListener(status, info);
   }
 
   setInterval(resendStale, 1000);
   window.addEventListener('online', () => {
     if (username !== null && (socket === null || socket.readyState !== WebSocket.OPEN)) {
       retryDelay = 1000;
+      attempt = 0;
       openSocket();
     }
   });
