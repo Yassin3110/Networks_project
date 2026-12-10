@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<!--
+  dashboard.html - the lamma server dashboard, opened on the laptop that runs
+  the server (design/boards/Dashboard.dc.html).
+    /js/theme.js         light / dark theme (runs first, in <head>)
+    /css/tokens.css      colours, radii, fonts (copy of design/tokens.app.css)
+    /css/dashboard.css   layout and components of this page
+    /js/config.js        feature flags: serverStats is off until the server sends GET /stats
+    /js/demo.js          example figures for /dashboard.html?demo=1 (matches design/screens)
+    /js/util.js          clock, 24-hour times, small DOM helpers
+    /js/dashboard.js     reads the stats and draws the page
+  data-feature="serverStats" marks every part that needs the server's figures.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="">
+  <title>lamma server</title>
+  <script src="/js/theme.js"></script>
+  <link rel="preload" href="/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/unbounded-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <script src="/js/config.js"></script>
+  <script src="/js/demo.js"></script>
+  <script src="/js/util.js"></script>
+  <script src="/js/dashboard.js" defer></script>
+</head>
+<body>
+<div class="page">
+
+  <!-- Side menu -->
+  <aside class="glass side">
+    <div class="brand">
+      <span class="brand-tile">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path class="fill-on-accent" d="M4 6.5C4 5.1 5.1 4 6.5 4h7C14.9 4 16 5.1 16 6.5v4c0 1.4-1.1 2.5-2.5 2.5H9l-3.5 3v-3H6.5C5.1 13 4 11.9 4 10.5z"></path><path class="fill-yellow" d="M11 15h4.5l3.5 3v-3c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2h-1v2.5c0 2.5-2 4.5-4.5 4.5H11z"></path></svg>
+      </span>
+      <span class="wordmark">lamma</span>
+      <span class="server-badge">server</span>
+    </div>
+    <nav class="side-nav" aria-label="Sections">
+      <a href="#top" class="thumb" aria-current="page">Live</a>
+      <a href="#phones" data-feature="serverStats">Connected phones</a>
+      <a href="#figures" data-feature="serverStats">Waiting messages</a>
+      <a href="#compare" data-feature="serverStats">JSON vs Pipe</a>
+      <a href="#log" data-feature="serverStats">Event log</a>
+    </nav>
+    <div class="inner open-card">
+      Phones open<br><strong id="open-address"></strong><br>on the same Wi-Fi.
+    </div>
+    <button type="button" id="theme-button" class="glass press theme-wide">
+      <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"></path></svg>
+      <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg>
+      <span id="theme-word"></span>
+    </button>
+  </aside>
+
+  <!-- Content -->
+  <main id="top" class="content">
+    <div class="head">
+      <div class="head-text">
+        <h1 class="page-title">Server, live</h1>
+        <p id="listening" class="head-sub"></p>
+      </div>
+      <span id="heartbeat-pill" class="beat-pill" role="status" data-feature="serverStats"><span class="dot"></span><span id="heartbeat-word"></span></span>
+    </div>
+
+    <!-- Quiet strip of key figures (live: the five numbers of GET /stats) -->
+    <div id="figures" class="figures"></div>
+
+    <!-- While the server sends only those five numbers (flag off) -->
+    <div id="no-stats" class="card no-stats">
+      <h2 class="card-title">Not on the server yet</h2>
+      <p>The chart, the JSON vs Pipe comparison, the phone list and the event log need figures the server does not send yet. Open <a href="/dashboard.html?demo=1">the demo</a> to see them with example figures.</p>
+    </div>
+
+    <!-- Chart + protocol comparison -->
+    <div class="row" data-feature="serverStats">
+      <section class="card chart-card" aria-labelledby="chart-title">
+        <div class="card-head">
+          <h2 id="chart-title" class="card-title">Messages per minute, last 30 minutes</h2>
+          <span class="legend"><span><span class="key json"></span>JSON</span><span><span class="key pipe"></span>Pipe</span></span>
+        </div>
+        <div class="chart">
+          <div class="y-axis"><span class="y-top"></span><span class="y-mid"></span><span class="y-zero">0</span></div>
+          <div class="plot">
+            <div class="grid-line top"></div>
+            <div class="grid-line mid"></div>
+            <div class="grid-line base"></div>
+            <span id="peak-label" class="peak-label"></span>
+            <div id="bars" class="bars"></div>
+          </div>
+          <div></div>
+          <div id="x-axis" class="x-axis"></div>
+        </div>
+      </section>
+      <section id="compare" class="card compare-card" aria-labelledby="compare-title">
+        <h2 id="compare-title" class="card-title">JSON vs Pipe</h2>
+        <p class="card-sub">Same messages, same server, since start-up.</p>
+        <div class="compare">
+          <div>
+            <div class="compare-head"><span class="label">Average message size</span><strong id="size-verdict" class="nowrap"></strong></div>
+            <div id="size-bars"></div>
+          </div>
+          <div>
+            <div class="label">Average delivery time</div>
+            <div id="time-bars"></div>
+          </div>
+          <div class="inner compare-note">Pipe is smaller because field names aren't repeated in every message. On a home Wi-Fi the time difference is within normal variation.</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Phones table + log -->
+    <div class="row" data-feature="serverStats">
+      <section id="phones" class="card phones-card" aria-labelledby="phones-title">
+        <h2 id="phones-title" class="card-title">Connected phones</h2>
+        <div class="table-wrap">
+          <table class="t">
+            <thead>
+              <tr>
+                <th scope="col" class="w-user">User</th>
+                <th scope="col" class="w-address">Address</th>
+                <th scope="col" class="w-format">Format</th>
+                <th scope="col" class="w-since">Since</th>
+                <th scope="col" class="w-count num">Sent / got</th>
+                <th scope="col" class="w-beat num">Heartbeat</th>
+              </tr>
+            </thead>
+            <tbody id="phone-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="log" class="log-card" aria-labelledby="log-title">
+        <h2 id="log-title" class="card-title">Event log</h2>
+        <div id="log-lines" class="log-lines"></div>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

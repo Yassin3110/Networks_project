@@ -1,6 +1,9 @@
 # Installed packages (recreated with "npm install")
 node_modules/
 
+# Claude Code personal settings
+.claude/settings.local.json
+
 # Database files (created when the server runs)
 *.sqlite
 

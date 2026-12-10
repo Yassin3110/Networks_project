@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lamma — real-world states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&amp;family=Instrument+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.lt{--bg:#F2F2F7;--surface:#FFFFFF;--surface-2:#F7F6FA;--line:#D4D1DB;--line-soft:#E6E4EB;--text:#17151D;--text-2:#4F4B5A;--text-3:#67636F;--glass-bg:rgba(255,255,255,.7);--glass-line:rgba(23,21,29,.14);--glass-hi:rgba(255,255,255,.95);--glass-shadow:0 8px 24px rgba(23,21,29,.12);--thumb-bg:#FFFFFF;--thumb-line:rgba(23,21,29,.16);--track:rgba(23,21,29,.06);--track-line:rgba(23,21,29,.1);--accent:#1A6FE0;--accent-text:#1660C8;--accent-soft:rgba(26,111,224,.12);--green:#24A148;--green-text:#0A6A2C;--green-soft:rgba(36,161,72,.1);--green-line:rgba(36,161,72,.45);--red-text:#B42318;--red-soft:rgba(217,45,32,.07);--red-line:#D92D20;--yellow-soft:#FFF4CC;--yellow-text:#6B4A00;--yellow-line:#E3B94A;--json:#5A3FD1;--pipe:#B06D00;--json-soft:rgba(90,63,209,.1);--pipe-soft:rgba(192,120,0,.1);--name-ali:#7A5A00;--name-yassin:#5B47B8;--skel:#E3E1E8;--skel-2:#EDEBF1;--tip:#17151D;--scrim:rgba(23,21,29,.3);--hero:#1A6FE0;--avatar-line:rgba(23,21,29,.16);--code-bg:#F7F6FA;--code-text:#17151D;--code-key:#0B6B45;--code-str:#7A5200;--code-sep:#995A00;--code-dim:#67636F;--sheet-bg:rgba(242,242,247,.82)}
+.dk{--bg:#0B0A10;--surface:#17151F;--surface-2:#1F1D29;--line:#3A3646;--line-soft:#2A2734;--text:#F4F2F8;--text-2:#C3BDCC;--text-3:#ABA4B6;--glass-bg:rgba(44,41,56,.6);--glass-line:rgba(255,255,255,.18);--glass-hi:rgba(255,255,255,.2);--glass-shadow:0 10px 30px rgba(0,0,0,.5);--thumb-bg:rgba(255,255,255,.16);--thumb-line:rgba(255,255,255,.3);--track:rgba(255,255,255,.07);--track-line:rgba(255,255,255,.12);--accent:#1A6FE0;--accent-text:#6CB4FF;--accent-soft:rgba(26,111,224,.24);--green:#32D74B;--green-text:#4ADE80;--green-soft:rgba(50,215,75,.14);--green-line:rgba(50,215,75,.4);--red-text:#FFB4AE;--red-soft:rgba(255,69,58,.14);--red-line:#FF6B6B;--yellow-soft:rgba(255,212,92,.12);--yellow-text:#FFE08A;--yellow-line:rgba(255,212,92,.4);--json:#8B6CF6;--pipe:#F5A524;--json-soft:rgba(139,108,246,.18);--pipe-soft:rgba(245,165,36,.16);--name-ali:#FFD45C;--name-yassin:#C9B8FF;--skel:#2A2734;--skel-2:#221F2C;--tip:#2E2A3A;--scrim:rgba(0,0,0,.55);--hero:#102A52;--avatar-line:rgba(255,255,255,.28);--code-bg:#0B0A10;--code-text:#F3EEF6;--code-key:#8FE3C0;--code-str:#FFD45C;--code-sep:#F5A524;--code-dim:#B3A9B9;--sheet-bg:rgba(23,21,31,.8)}
+.glass{background:var(--glass-bg);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
+.tinted{background:var(--accent);color:#FFFFFF;border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px rgba(26,111,224,.3)}
+.thumb{background:var(--thumb-bg);border:1px solid var(--thumb-line);box-shadow:inset 0 1px 0 var(--glass-hi),0 1px 4px rgba(0,0,0,.16);color:var(--text);font-weight:700}
+.off{background:transparent;border:1px solid transparent;color:var(--text-2)}
+.chip-off{background:var(--track);border:1px solid var(--track-line);color:var(--text-2)}
+.thumb,.off,.chip-off{transition:background-color .2s ease,border-color .2s ease,color .2s ease}
+.press{cursor:pointer;transition:transform .15s ease,filter .15s ease}.press:hover{filter:brightness(1.06)}.press:active{transform:scale(.96)}
+.sheet{background:var(--sheet-bg);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--glass-line);border-bottom:none;box-shadow:inset 0 1px 0 var(--glass-hi),0 -10px 40px rgba(0,0,0,.25)}
+.card{background:var(--surface);border:1px solid var(--line)}
+.mine{background:var(--accent);color:#FFFFFF;border:1px solid rgba(255,255,255,.22)}
+.theirs{background:var(--surface);color:var(--text);border:1px solid var(--line)}
+a{color:var(--accent-text)}
+input::placeholder,textarea::placeholder{color:var(--text-3)}
+.inner{background:var(--surface-2);border:1px solid var(--line)}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="width: 1440px; height: 1400px; box-sizing: border-box; padding: 56px 48px; background: var(--bg); font-family: 'Instrument Sans', system-ui, sans-serif; color: var(--text)">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+    <h1 style="margin: 0; font-family: Unbounded, sans-serif; font-weight: 800; font-size: 40px; letter-spacing: -1px">Real-world states</h1>
+    <button type="button" class="glass press" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" title="{{themeLabel}}" style="height: 44px; box-sizing: border-box; border-radius: 14px; display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--text); font: 600 14px 'Instrument Sans', sans-serif">
+      <sc-if value="{{isLight}}" hint-placeholder-val="{{ true }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"></path></svg>Dark theme</sc-if>
+      <sc-if value="{{isDark}}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg>Light theme</sc-if>
+    </button>
+  </div>
+  <p style="margin: 10px 0 0; font-size: 16px; line-height: 1.5; color: var(--text-2); max-width: 760px">How lamma behaves off the happy path. Each state comes from something the server or net.js already does: acks, resends, replay on hello, and ids that stop duplicates.</p>
+
+  <!-- ===== Connection ===== -->
+  <h2 style="margin: 36px 0 14px; font-size: 22px; font-weight: 700; letter-spacing: -0.2px">Connection</h2>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; align-items: start">
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Offline</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">Messages wait on the phone and send on their own.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+        <div style="background: var(--red-soft); border: 1px solid var(--red-line); color: var(--red-text); border-radius: 20px; padding: 10px 12px; font-size: 13px; line-height: 1.4; display: flex; gap: 8px">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex-shrink: 0"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M3 3l18 18"></path></svg>
+          <div><strong>You're offline.</strong> 2 messages will send when you're back.</div>
+        </div>
+        <div class="mine" style="align-self: flex-end; border-radius: 18px 18px 6px 18px; padding: 8px 12px 5px; font-size: 14px">leaving now<div style="font-size: 11px; text-align: right">20:05 <span aria-label="Sending">◷</span></div></div>
+        <div class="mine" style="align-self: flex-end; border-radius: 18px 18px 6px 18px; padding: 8px 12px 5px; font-size: 14px">save me a seat<div style="font-size: 11px; text-align: right">20:05 <span aria-label="Sending">◷</span></div></div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Reconnecting</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">Waits a little longer after each failed try, up to 10 s.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box">
+        <div style="background: var(--yellow-soft); border: 1px solid var(--yellow-line); color: var(--yellow-text); border-radius: 20px; padding: 12px; font-size: 13px; line-height: 1.4">
+          <div style="display: flex; gap: 8px; align-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v4h-4"></path></svg><strong>Reconnecting…</strong></div>
+          <div style="margin-top: 6px">Try 3 failed. Next try in 4 s.</div>
+          <div style="margin-top: 10px; height: 6px; border-radius: 999px; background: var(--yellow-line)"><div style="width: 40%; height: 6px; border-radius: 999px; background: var(--yellow-text)"></div></div>
+          <button type="button" style="margin-top: 12px; height: 36px; padding: 0 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--text); font: 600 13px 'Instrument Sans', sans-serif">Try now</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Caught up</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">The server replays what you missed, oldest first.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+        <div style="background: var(--green-soft); border: 1px solid var(--green-line); color: var(--green-text); border-radius: 20px; padding: 10px 12px; font-size: 13px; font-weight: 600">Back online. 2 messages arrived while you were away.</div>
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--accent-text); margin: 4px 0"><span style="flex: 1; height: 2px; background: var(--accent-text); opacity: 0.4"></span>New since 20:12<span style="flex: 1; height: 2px; background: var(--accent-text); opacity: 0.4"></span></div>
+        <div class="theirs" style="align-self: flex-start; border-radius: 18px 18px 18px 6px; padding: 8px 12px 5px; font-size: 14px">did the replay work?<div style="font-size: 11px; color: var(--text-3); text-align: right">20:14</div></div>
+        <div class="theirs" style="align-self: flex-start; border-radius: 18px 18px 18px 6px; padding: 8px 12px 5px; font-size: 14px">no refresh needed?<div style="font-size: 11px; color: var(--text-3); text-align: right">20:15</div></div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Server unreachable</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">At login. Says why and what to try.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box">
+        <div class="inner" style="border-radius: 20px; padding: 14px">
+          <div style="font-weight: 700; font-size: 15px">Can't reach 192.168.1.8:3000</div>
+          <div style="font-size: 13px; line-height: 1.45; color: var(--text-2); margin-top: 6px">Is this phone on the same Wi-Fi as the laptop? Some networks block phones from talking to each other. A phone hotspot works.</div>
+          <div style="display: flex; gap: 8px; margin-top: 12px">
+            <button type="button" style="height: 38px; padding: 0 14px; border-radius: 14px; color: #FFFFFF;" class="tinted press font: 600 13px 'Instrument Sans', sans-serif">Try again</button>
+            <button type="button" style="height: 38px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 600 13px 'Instrument Sans', sans-serif">Change address</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Messages ===== -->
+  <h2 style="margin: 40px 0 14px; font-size: 22px; font-weight: 700; letter-spacing: -0.2px">Messages</h2>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; align-items: start">
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Waiting for the recipient</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">One tick: the server has it. Two: their phone has it.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+        <div class="mine" style="align-self: flex-end; border-radius: 18px 18px 6px 18px; padding: 8px 12px 5px; font-size: 14px">are you coming to the lab?<div style="font-size: 11px; text-align: right">19:12 <strong aria-label="Stored on the server">✓</strong></div></div>
+        <div style="align-self: flex-end; max-width: 240px; font-size: 12px; line-height: 1.45; color: var(--text-2); text-align: right">sara is offline. The server keeps this until her phone connects again.</div>
+        <div class="inner" style="margin-top: auto; border-radius: 20px; padding: 10px 12px; font-size: 12px; line-height: 1.6; color: var(--text-2)">
+          <div><strong style="color: var(--text)">◷</strong> Sending, not on the server yet</div>
+          <div><strong style="color: var(--text)">✓</strong> Stored on the server</div>
+          <div><strong style="color: var(--accent-text); letter-spacing: -2px">✓✓</strong>&nbsp; Delivered to their phone</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Not sent</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">The server's reason, in words, and a way to retry.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+        <button type="button" style="align-self: flex-end; max-width: 250px; text-align: left; background: var(--red-soft); color: var(--text); border: 1.5px solid var(--red-line); border-radius: 18px 18px 6px 18px; padding: 8px 12px 6px; font: 400 14px 'Instrument Sans', sans-serif">hey omarr<span style="display: flex; gap: 8px; justify-content: flex-end; font-size: 11px; margin-top: 2px; color: var(--red-text); font-weight: 600"><span>21:39</span><span>Not sent. Tap to retry</span></span></button>
+        <div style="align-self: flex-end; max-width: 250px; font-size: 12px; line-height: 1.45; color: var(--text-2); text-align: right">Nobody called "omarr" has joined. Did you mean <a href="#" style="color: var(--accent-text); font-weight: 600">omar</a>?</div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Sent twice, shown once</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">Visible only in the message's trip details.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box">
+        <div class="inner" style="border-radius: 20px; padding: 12px; font-size: 12px; line-height: 1.45; display: flex; flex-direction: column; gap: 5px">
+          <div style="display: flex; justify-content: space-between; gap: 10px"><strong>Sent from your phone</strong><span style="white-space: nowrap; font-variant-numeric: tabular-nums">21:42:07.410</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 10px"><strong>Stored on the server</strong><span style="white-space: nowrap; font-variant-numeric: tabular-nums">21:42:07.441</span></div>
+          <div style="color: var(--red-text)">Ack lost (Wi-Fi dropped)</div>
+          <div style="display: flex; justify-content: space-between; gap: 10px; color: var(--red-text)"><span>No ack in 5 s, sent again</span><span style="white-space: nowrap; font-variant-numeric: tabular-nums">21:42:12.410</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 10px"><strong>Server already had it, acked again and ignored the copy</strong><span style="white-space: nowrap; font-variant-numeric: tabular-nums">21:42:12.437</span></div>
+          <div style="margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); color: var(--text-2)">Both tries carried the same id, <span style="font-family: ui-monospace, Menlo, monospace; white-space: nowrap">amr-…-13</span>, so the server kept one.</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Format switched</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">Reconnects with the new format and resends anything waiting.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; box-sizing: border-box">
+        <div class="glass" style="color: var(--text); border-radius: 20px; padding: 12px 14px; font-size: 13px; line-height: 1.45; display: flex; gap: 10px">
+          <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 10px; background: var(--pipe); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 4v16M12 4v16M18 4v16"></path></svg></span>
+          <div><strong>Now using Pipe.</strong> 1 waiting message was resent in Pipe. Your chats didn't change.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Empty, loading and errors ===== -->
+  <h2 style="margin: 40px 0 14px; font-size: 22px; font-weight: 700; letter-spacing: -0.2px">Empty, loading and errors</h2>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; align-items: start">
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">No chats yet</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">An empty list points at who's already here.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box">
+        <div class="inner" style="border-radius: 20px; padding: 14px; text-align: center">
+          <svg width="56" height="48" viewBox="0 0 64 56" aria-hidden="true"><path d="M10 6h40c5 0 9 4 9 9v18c0 5-4 9-9 9H28l-12 10V42h-6c-5 0-9-4-9-9V15c0-5 4-9 9-9z" fill="#FFD45C"></path><circle cx="22" cy="21" r="3" fill="#1A1424"></circle><circle cx="38" cy="21" r="3" fill="#1A1424"></circle><path d="M22 29c4 4 12 4 16 0" stroke="#1A1424" stroke-width="3" fill="none" stroke-linecap="round"></path></svg>
+          <div style="font-weight: 700; font-size: 15px; margin-top: 4px">No chats yet</div>
+          <div style="font-size: 13px; color: var(--text-2); margin-top: 4px">4 people are on this network right now.</div>
+          <button type="button" style="margin-top: 12px; height: 38px; padding: 0 16px; border-radius: 14px; color: #FFFFFF;" class="tinted press font: 600 13px 'Instrument Sans', sans-serif">Say hi to yassin</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Loading</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">Placeholders keep the list steady while history loads.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box">
+        <div class="inner" style="border-radius: 20px; padding: 6px 12px">
+          <div style="display: flex; gap: 12px; align-items: center; padding: 10px 0"><span style="width: 40px; height: 40px; border-radius: 50%; background: var(--skel)"></span><span style="flex: 1"><span style="display: block; width: 50%; height: 10px; border-radius: 6px; background: var(--skel)"></span><span style="display: block; width: 80%; height: 10px; border-radius: 6px; background: var(--skel-2); margin-top: 8px"></span></span></div>
+          <div style="display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-soft)"><span style="width: 40px; height: 40px; border-radius: 50%; background: var(--skel)"></span><span style="flex: 1"><span style="display: block; width: 40%; height: 10px; border-radius: 6px; background: var(--skel)"></span><span style="display: block; width: 70%; height: 10px; border-radius: 6px; background: var(--skel-2); margin-top: 8px"></span></span></div>
+          <div style="display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-soft)"><span style="width: 40px; height: 40px; border-radius: 50%; background: var(--skel)"></span><span style="flex: 1"><span style="display: block; width: 55%; height: 10px; border-radius: 6px; background: var(--skel)"></span><span style="display: block; width: 65%; height: 10px; border-radius: 6px; background: var(--skel-2); margin-top: 8px"></span></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Username taken</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">On Create account. Suggests a free name.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box">
+        <div class="inner" style="border-radius: 20px; padding: 14px">
+          <label for="tk" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px">Username</label>
+          <input id="tk" value="amr" style="width: 100%; box-sizing: border-box; height: 44px; border: 1.5px solid var(--red-line); border-radius: 12px; padding: 0 12px; font: 500 15px 'Instrument Sans', sans-serif; color: var(--text); background: var(--surface)">
+          <div style="font-size: 12px; color: var(--red-text); font-weight: 600; margin-top: 6px">"amr" is already taken.</div>
+          <div style="display: flex; gap: 6px; margin-top: 10px">
+            <button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font: 600 12px 'Instrument Sans', sans-serif; color: var(--text)">amr2</button>
+            <button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font: 600 12px 'Instrument Sans', sans-serif; color: var(--text)">amr.k</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin: 0; font-size: 15px">Message in another chat</h3>
+      <p style="margin: 4px 0 10px; font-size: 13px; color: var(--text-2)">A banner on any screen. Tap to open that chat.</p>
+      <div class="card" style="border-radius: 20px; padding: 14px; min-height: 236px; box-sizing: border-box">
+        <div class="glass" style="border-radius: 20px; padding: 12px; display: flex; gap: 10px; align-items: center">
+          <span style="width: 40px; height: 40px; border-radius: 50%; background: #C9B8FF; color: #1A1424; font: 700 15px 'Instrument Sans', sans-serif; display: flex; align-items: center; justify-content: center; flex-shrink: 0">Y</span>
+          <div style="flex: 1; min-width: 0; font-size: 13px; line-height: 1.4"><strong>yassin</strong><br><span style="color: var(--text-2)">pull before 10, I changed core.js</span></div>
+          <span style="font-size: 13px; font-weight: 700; color: var(--accent-text)">Reply</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { theme: props.theme ?? 'light' };
+  }
+  renderVals() {
+    const dark = this.state.theme === 'dark';
+    return {
+      themeClass: dark ? 'dk' : 'lt',
+      isDark: dark,
+      isLight: !dark,
+      themeLabel: dark ? 'Switch to light theme' : 'Switch to dark theme',
+      toggleTheme: () => this.setState({ theme: dark ? 'light' : 'dark' }),
+    };
+  }
+}
+</script>
+</body>
+</html>
