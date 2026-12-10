@@ -52,7 +52,7 @@
         // The user can tap it to send it again.
         if (message.mine && message.status === 'sending') {
           message.status = 'failed';
-          message.reason = 'Not confirmed before the page closed. Tap to resend.';
+          message.reason = 'The page closed before the server confirmed it.';
         }
       }
     }

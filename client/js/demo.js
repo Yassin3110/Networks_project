@@ -9,6 +9,9 @@
 //
 // Extra parameter to open a given screen directly:
 //   /?demo=1&screen=login | chats | chat | trip | group | newgroup
+// or one of the 12 real-world states (design/boards/States.dc.html):
+//   offline | reconnecting | caughtup | unreachable | waiting | notsent |
+//   twice | switched | empty | loading | taken | banner
 //
 // Without ?demo=1 this file only sets window.Demo = null.
 
@@ -107,12 +110,64 @@
       },
       sara: {
         key: 'sara', unread: 0, messages: [
-          mine('sara', at(19, 12), 'are you coming to the lab?', 'sent'), // only reached the server
+          // only reached the server; the note is the design's wording (it knows sara's pronoun)
+          mine('sara', at(19, 12), 'are you coming to the lab?', 'sent', {
+            queued: true,
+            waitingNote: 'sara is offline. The server keeps this until her phone connects again.',
+          }),
         ],
       },
     },
 
     // The "New group" sheet as the design shows it.
     newGroup: { name: 'Networks study', picked: ['yassin', 'ali'] },
+
+    // The real-world states, with the words and times of design/boards/States.dc.html.
+    // Each one opens a screen and says what the network did; app.js startDemo() reads it.
+    states: {
+      offline: {
+        chat: 'nour', net: { phoneOffline: true },
+        conversations: { nour: { key: 'nour', unread: 0, messages: [
+          mine('nour', at(20, 5), 'leaving now', 'sending'),
+          mine('nour', at(20, 5, 10), 'save me a seat', 'sending'),
+        ] } },
+      },
+      reconnecting: { chat: 'yassin', net: { attempt: 3, retryInMs: 4000 } },
+      caughtup: {
+        chat: 'yassin', caughtUpSince: at(20, 12),
+        conversations: { yassin: { key: 'yassin', unread: 0, messages: [
+          theirs('yassin', 'amr', at(20, 14), 'did the replay work?'),
+          theirs('yassin', 'amr', at(20, 15), 'no refresh needed?'),
+        ] } },
+      },
+      unreachable: { login: true },
+      waiting: { chat: 'sara' },
+      notsent: {
+        chat: 'omarr',
+        conversations: { omarr: { key: 'omarr', unread: 0, messages: [
+          // "Did you mean omar?" needs the list of who joined (presence), so it is demo data for now.
+          mine('omarr', at(21, 39), 'hey omarr', 'failed', { reason: 'Nobody called "omarr" has joined.', suggest: 'omar' }),
+        ] } },
+      },
+      twice: {
+        chat: 'yassin', trip: 'amr-1765309327410-13',
+        add: { yassin: mine('yassin', at(21, 42, 7, 410), 'pulling now', 'sent', {
+          id: 'amr-1765309327410-13',
+          duplicateAt: at(21, 42, 12, 437),
+          trip: { duplicate: {
+            storedAt: at(21, 42, 7, 441), cause: 'Wi-Fi dropped',
+            resentAt: at(21, 42, 12, 410), duplicateAt: at(21, 42, 12, 437),
+          } },
+        }) },
+      },
+      switched: { format: 'pipe', switched: { format: 'pipe', waiting: 1 } },
+      empty: { conversations: {} },
+      loading: { conversations: {}, loading: true },
+      taken: { login: true, taken: { name: 'amr', suggestions: ['amr2', 'amr.k'] } },
+      banner: {
+        chat: 'Team 4 (CSEN503)',
+        banner: { from: 'yassin', text: 'pull before 10, I changed core.js' },
+      },
+    },
   };
 })();
