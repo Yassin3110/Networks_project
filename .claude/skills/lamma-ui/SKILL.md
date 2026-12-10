@@ -64,7 +64,7 @@ token names; never branch on the theme in CSS except in `tokens.css`.
 - Fonts are self-hosted in `client/fonts/`; never load them from the internet.
 
 **Feature flags.** `client/js/config.js` holds `FEATURES` (`groups`, `accounts`, `presence`,
-`tripDetails`, `demo`) for things the server cannot do yet. Mark such markup with
+`tripDetails`, `serverStats`, `demo`) for things the server cannot do yet. Mark such markup with
 `data-feature="<flag>"`; `applyFeatures()` hides it while the flag is off. Never show a
 feature with made-up data in the real app. Controls the design shows but that do nothing yet
 get `data-feature="demo"` (visible only in demo mode): no dead buttons in the real app.
@@ -121,6 +121,21 @@ get `data-feature="demo"` (visible only in demo mode): no dead buttons in the re
   are shared; empty and loading states use `.empty-card` and `.skeleton`.
 - Test connection states with a TCP proxy you can stop (not by stopping the server), and
   lost acks or broken sends with Playwright `route_web_socket`.
+
+**Patterns from Groups and Phase 4 (server dashboard, `design/boards/Dashboard.dc.html`).**
+- A group chat is stored under `"group:" + name` (`ChatStore.groupKey`); usernames cannot
+  contain ":", so a group never mixes with a person. Show a key with `ChatStore.titleOf(key)`,
+  never the raw key. A deliver with `group` goes to the group's chat (`ChatStore.keyOf`).
+- The server's "<name> created the group with ..." message is a centred `.system-note`
+  (in the first day label, as on the board), never a bubble, worded as the board:
+  "ali created the group and added you, yassin and sara". The member list is read from it.
+- Without presence, "New group" offers the people you already chat with plus
+  "Add by username"; with presence (demo), everyone on the network.
+- The dashboard (`client/dashboard.html`, `/dashboard` stays the server's own page) shows
+  in live mode only what `GET /stats` sends, one number per figure; everything else on the
+  board waits behind `FEATURES.serverStats` and shows only in `?demo=1`.
+- Cards on the dashboard are `box-sizing: content-box`, like bubbles: the flex size is the
+  content width and the padding comes on top, as on the board.
 
 **Hard rules.**
 - No gradients of any kind.
