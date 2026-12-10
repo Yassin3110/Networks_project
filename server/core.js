@@ -1,19 +1,27 @@
 // core.js
 // The "brain" of the server: checks messages, keeps track of who is online,
-// routes a "send" to its recipient, and acknowledges the sender.
+// saves each message, routes it to its recipient(s), and acknowledges the sender.
 //
 // This file knows NOTHING about WebSockets or HTTP. Each transport
-// (transport-ws.js, later transport-poll.js) turns network data into plain
+// (transport-ws.js, transport-poll.js) turns network data into plain
 // JavaScript objects and gives the core a "send function" for each user.
 // A send function takes a message object, pushes it to that user's device,
 // and returns true if it worked. In Java terms it is like a
 // Function<Message, Boolean> the transport hands us.
+//
+// The core never stores messages itself. It only calls the five storage
+// functions (saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers).
+// Delivery rules (see docs/protocol.md):
+// - every message is saved BEFORE it is delivered, so nothing is lost;
+// - a message stays "not delivered" until the recipient's phone confirms it;
+// - when a phone comes back (hello, or a poll), it gets everything it missed;
+// - a message id seen before is not delivered again (answered "duplicate").
+
+// To switch to M2's database, change only this line.
+const storage = require('./storage-stub');
 
 // username -> that user's send function.  (Java: Map<String, Function<...>>)
 const onlineUsers = new Map();
-
-const acceptedIds = new Map();
-const pending = new Map();
 
 // ---------- Building messages ----------
 
@@ -32,9 +40,9 @@ function makeError(id, to, text) {
 
 // ---------- Parsing and validation ----------
 
-// Turns the text a client sent into a message object. Both transports carry
-// the same JSON, so they both use this. Returns null if the text is not a
-// JSON object, so a bad message can never crash the server.
+// Turns JSON text from a client into a message object (used by HTTP POST /send).
+// Returns null if the text is not a JSON object, so a bad message can never
+// crash the server.
 function parseMessage(text) {
   try {
     const value = JSON.parse(text); // throws an exception on bad JSON, like in Java
@@ -51,16 +59,20 @@ function isNonEmptyString(value) {
   return typeof value === 'string' && value.length > 0;
 }
 
-// Checks a "send" message. Returns a description of the first problem found,
-// or null if the message is fine.
+// Checks the fields of a "send" message. Returns a description of the first
+// problem found, or null if the message is fine.
 function findSendProblem(message) {
   if (message.type !== 'send') {
     return 'Unsupported type: ' + message.type;
   }
-  for (const field of ['id', 'from', 'to']) {
+  for (const field of ['id', 'from']) {
     if (!isNonEmptyString(message[field])) {
       return 'Missing or empty field: ' + field;
     }
+  }
+  // A message goes to ONE user ("to") or to ONE group ("group"), never both.
+  if (isNonEmptyString(message.to) === isNonEmptyString(message.group)) {
+    return 'Give exactly one of "to" or "group"';
   }
   if (typeof message.text !== 'string') {
     return 'Missing field: text';
@@ -71,11 +83,27 @@ function findSendProblem(message) {
   return null;
 }
 
+// Checks with storage that the recipient (user or group) is valid.
+// Returns a description of the problem, or null if it is fine.
+function findRecipientProblem(message) {
+  if (isNonEmptyString(message.to)) {
+    return storage.userExists(message.to) ? null : 'Recipient does not exist';
+  }
+  const members = storage.getGroupMembers(message.group);
+  if (members === null) {
+    return 'Group does not exist';
+  }
+  if (!members.includes(message.from)) {
+    return 'You are not a member of this group';
+  }
+  return null;
+}
+
 // ---------- Online users ----------
 
 // Handles { type: "hello", from: "<username>" }. Registers the user so
-// messages can be routed to them. Replies with an ack or an error through
-// sendFunction. Returns the username on success, or null on failure.
+// messages can be routed to them, replies with an ack, then sends every
+// message they missed while offline. Returns the username, or null on failure.
 function handleHello(message, sendFunction) {
   if (!isNonEmptyString(message.from)) {
     sendFunction(makeError(message.id || null, null, 'hello needs a "from" username'));
@@ -83,7 +111,9 @@ function handleHello(message, sendFunction) {
   }
   registerUser(message.from, sendFunction);
   sendFunction(makeAck(message.id || null, message.from, 'hello ' + message.from));
-  replayPending(message.from, sendFunction);
+  for (const missed of storage.fetchAfter(message.from, null)) {
+    sendFunction(missed);
+  }
   return message.from;
 }
 
@@ -116,75 +146,73 @@ function deliverTo(username, message) {
   return sendFunction(message);
 }
 
-// ---------- Pending messages ----------
-
-function addPending(username, message) {
-  if (!pending.has(username)) {
-    pending.set(username, new Map());
+// Used by HTTP polling. The phone says "the last message I got was lastId".
+// So lastId and every older message are now delivered; mark them, then
+// return the messages the phone still has not got.
+function fetchForPoll(username, lastId) {
+  const notDelivered = storage.fetchAfter(username, null);
+  const index = notDelivered.findIndex((message) => message.id === lastId); // -1 if not there
+  for (let i = 0; i <= index; i++) {
+    storage.markDelivered(username, notDelivered[i].id);
   }
-  pending.get(username).set(message.id, message);
-}
-
-function confirmDelivered(username, id) {
-  const box = pending.get(username);
-  if (box !== undefined) {
-    box.delete(id);
-  }
-}
-
-function replayPending(username, sendFunction) {
-  const box = pending.get(username);
-  if (box === undefined) {
-    return;
-  }
-  for (const message of box.values()) {
-    sendFunction(message);
-  }
+  return storage.fetchAfter(username, lastId);
 }
 
 // ---------- Main entry point ----------
 
-// Handles one message from a client (already parsed from JSON).
+// Handles one message from a client (already decoded).
 // "reply" is the function used to answer the sender (with an ack or error).
 function handleIncoming(message, reply) {
+  // A phone confirms it received a message: { type: "ack", id, from }. No reply.
   if (message.type === 'ack') {
     if (isNonEmptyString(message.id) && isNonEmptyString(message.from)) {
-      confirmDelivered(message.from, message.id);
+      storage.markDelivered(message.from, message.id);
     }
     return;
   }
 
-  const problem = findSendProblem(message);
+  const problem = findSendProblem(message) || findRecipientProblem(message);
   if (problem !== null) {
     reply(makeError(message.id || null, message.from || null, problem));
     return;
   }
 
-  if (acceptedIds.has(message.id)) {
-    if (acceptedIds.get(message.id) !== message.from) {
-      reply(makeError(message.id, message.from, 'id already used by another user'));
-    } else {
-      reply(makeAck(message.id, message.from, 'duplicate'));
-    }
-    return;
-  }
-  acceptedIds.set(message.id, message.from);
-
-  // The recipient gets a copy of the message with type "deliver".
+  // The recipients get a copy with type "deliver". Exactly one of to/group is set;
+  // the other is undefined, and undefined fields are simply left out.
   const deliverMessage = {
     id: message.id,
     type: 'deliver',
     from: message.from,
     to: message.to,
+    group: message.group,
     text: message.text,
     timestamp: message.timestamp,
   };
-  addPending(message.to, deliverMessage);
-  const delivered = deliverTo(message.to, deliverMessage);
-  console.log('[core]', message.from, '->', message.to, delivered ? '(delivered)' : '(queued, recipient offline)');
 
-  // Always tell the sender what happened to their message.
-  reply(makeAck(message.id, message.from, delivered ? 'delivered' : 'queued'));
+  // Save first, so the message survives even if delivery fails.
+  const saved = storage.saveMessage(deliverMessage);
+  if (!saved.ok) {
+    reply(makeError(message.id, message.from, saved.error));
+    return;
+  }
+  if (!saved.isNew) {
+    reply(makeAck(message.id, message.from, 'duplicate')); // a resend: already handled
+    return;
+  }
+
+  // Push to every recipient who is online. Offline ones get it later from storage.
+  let allDelivered = true;
+  for (const recipient of saved.recipients) {
+    if (!deliverTo(recipient, deliverMessage)) {
+      allDelivered = false;
+    }
+  }
+  const target = message.to || 'group ' + message.group;
+  console.log('[core]', message.from, '->', target, allDelivered ? '(delivered)' : '(queued)');
+
+  // Always tell the sender what happened: "delivered" if every recipient got it
+  // now, "queued" if at least one will get it when they come back online.
+  reply(makeAck(message.id, message.from, allDelivered ? 'delivered' : 'queued'));
 }
 
 // "module.exports" lists what other files may use, like "public" in Java.
@@ -193,9 +221,7 @@ module.exports = {
   handleHello,
   registerUser,
   unregisterUser,
-  deliverTo,
-  confirmDelivered,
-  replayPending,
+  fetchForPoll,
   parseMessage,
   makeError,
 };
