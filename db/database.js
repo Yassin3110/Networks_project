@@ -1,3 +1,4 @@
+// database.js - opens the SQLite file once and makes sure the tables exist
 const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
@@ -8,11 +9,20 @@ const SCHEMA_PATH = path.join(__dirname, 'schema.sql');
 
 let db = null;
 
+// databases created before the timestamp column existed get it added here
+function migrate(database) {
+    const cols = database.prepare('PRAGMA table_info(messages)').all();
+    if (!cols.some((c) => c.name === 'timestamp')) {
+        database.exec('ALTER TABLE messages ADD COLUMN timestamp INTEGER');
+    }
+}
+
 function getDb() {
     if (db === null) {
         db = new Database(DB_PATH);
         db.pragma('foreign_keys = ON');
-        db.exec(fs.readFileSync(SCHEMA_PATH, 'utf8'));
+        db.exec(fs.readFileSync(SCHEMA_PATH, 'utf8'));   // safe: IF NOT EXISTS
+        migrate(db);
     }
     return db;
 }

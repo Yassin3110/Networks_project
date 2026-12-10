@@ -74,23 +74,3 @@ function getUserGroups(userId) {
 
 module.exports = { createGroup, addMember, getMembers, getUserGroups };
 
-if (require.main === module) {
-    const { register } = require('./accounts');
-    const { saveMessage, getHistory } = require('./storage');
-
-    const ali = register('ali', 'secret123').userId;
-    const bob = register('bob', 'secret123').userId;
-    const sara = register('sara', 'secret123').userId;
-
-    const g = createGroup(ali, 'team');
-    console.log(g);
-    console.log(addMember(g.groupId, bob, ali));
-    console.log(addMember(g.groupId, bob, ali));
-    console.log(addMember(g.groupId, sara, sara));
-    console.log(getMembers(g.groupId));
-    console.log(saveMessage({ msgId: 'g1', senderId: ali, text: 'hello team', groupId: g.groupId }));
-    console.log(saveMessage({ msgId: 'g2', senderId: sara, text: 'let me in', groupId: g.groupId }));
-    console.log(getHistory({ userId: bob, groupId: g.groupId }).map((m) => m.text));
-    console.log(getHistory({ userId: sara, groupId: g.groupId }));
-    console.log(getUserGroups(bob));
-}

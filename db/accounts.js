@@ -67,11 +67,6 @@ function login(username, password) {
 
 module.exports = { register, login };
 
-if (require.main === module) {
-    console.log(register('ali', 'secret123'));
-    console.log(register('ali', 'secret123'));
-    console.log(register('bob', '123'));
-    console.log(login('ali', 'secret123'));
-    console.log(login('ali', 'wrongpass'));
-}
+
+
 
