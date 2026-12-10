@@ -100,6 +100,28 @@ get `data-feature="demo"` (visible only in demo mode): no dead buttons in the re
 - Hover: `.press:hover` darkens (`brightness(.95)`) and only on devices that hover
   (`@media (hover:hover)`), so white on `--accent` stays above 4.5:1.
 
+**Patterns from Phase 3 (real-world states, `design/boards/States.dc.html`).**
+- Every state comes from a real event: `Net.onStatus(status, {attempt, retryInMs})`, the
+  ack texts (`queued`, `duplicate`), `error`, the hello ack and the replay after it. Never
+  fake a state in the real app; if the server can't produce it yet, it is demo only
+  (`/?demo=1&screen=<state>`, data in `demo.js` `states`).
+- A try is a socket that never opened; a dropped connection is not a try. Offline = the
+  phone has no network (`navigator.onLine`); Reconnecting = it has, the server doesn't
+  answer. A drop shorter than 1.5 s shows nothing.
+- Connection banners (`.state-banner` offline / reconnecting / caught-up) sit under the
+  chat header; on Chats the status pill says the same in short. Text that ticks every
+  second goes in an `aria-live="off"` child so screen readers don't read each tick.
+- The top banner (`#top-banner`: a message in another chat, format switched) uses
+  `--sheet-bg` instead of the plain glass background: plain glass let busy content
+  drop "Reply" below 4.5:1. A message banner never shows over a sheet and closes
+  when one opens.
+- Notes under a bubble (`.bubble-note`) say things in plain words: the server's error
+  texts are rewritten (`reasonInWords`), and live notes use "their", never a pronoun.
+- `.inner` (surface-2 panel inside a card) and `.btn-small` (38 px, hit area 44 px)
+  are shared; empty and loading states use `.empty-card` and `.skeleton`.
+- Test connection states with a TCP proxy you can stop (not by stopping the server), and
+  lost acks or broken sends with Playwright `route_web_socket`.
+
 **Hard rules.**
 - No gradients of any kind.
 - No hex colours outside `tokens.css`.
