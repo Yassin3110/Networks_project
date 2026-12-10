@@ -12,8 +12,11 @@
 //     "ali": { key: "ali", unread: 2, messages: [ message, message, ... ] },
 //     ...
 //   }
-//   message = { id, from, to, text, timestamp, mine, status, reason }
+//   message = { id, from, to, text, timestamp, mine, status, reason, format, sentAt, ackedAt }
 //     mine    true if I sent it
+//     format  only for my messages: "json" or "pipe", the format it was sent in
+//     sentAt  only for my messages: when I tapped Send (ms)
+//     ackedAt only for my messages: when the server's ack arrived (ms), for the trip sheet
 //     status  only for my messages:
 //               "sending"   waiting for the server's ack (net.js resends every 5 s)
 //               "sent"      the server stored it; the recipient is offline
@@ -54,6 +57,19 @@
       }
     }
     save();
+  }
+
+  // Demo mode: uses the given conversations and keeps them in memory only
+  // (save() does nothing while storageKey is null).
+  function loadMemory(data) {
+    storageKey = null;
+    conversations = data;
+    idToKey = {};
+    for (const key of Object.keys(conversations)) {
+      for (const message of conversations[key].messages) {
+        idToKey[message.id] = key;
+      }
+    }
   }
 
   function save() {
@@ -109,8 +125,11 @@
   }
 
   // Records a message I just sent. Its status starts as "sending".
-  function addOutgoing(id, to, text, timestamp) {
-    const message = { id: id, from: null, to: to, text: text, timestamp: timestamp, mine: true, status: 'sending' };
+  function addOutgoing(id, to, text, timestamp, format) {
+    const message = {
+      id: id, from: null, to: to, text: text, timestamp: timestamp, mine: true, status: 'sending',
+      format: format, sentAt: timestamp,
+    };
     ensureConversation(to).messages.push(message);
     idToKey[id] = to;
     save();
@@ -142,11 +161,13 @@
 
   // Changes the status of one of my messages. Returns that message, or null
   // if the id is not one of my messages (e.g. the ack of a "hello").
-  function updateStatus(id, status, reason) {
+  // "extra" holds more fields to set, such as { ackedAt: 1765309387152 }.
+  function updateStatus(id, status, reason, extra) {
     const message = findMessage(id);
     if (message === null || !message.mine) return null;
     message.status = status;
     message.reason = reason || null;
+    Object.assign(message, extra || {});
     save();
     return message;
   }
@@ -170,6 +191,7 @@
 
   window.ChatStore = {
     load,
+    loadMemory,
     ensureConversation,
     listConversations,
     getMessages,
