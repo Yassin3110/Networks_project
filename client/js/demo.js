@@ -51,7 +51,7 @@
 
   const sent = at(21, 43, 7, 120); // the message on the trip sheet
 
-  window.FEATURES = { groups: true, accounts: true, presence: true, tripDetails: 'full', demo: true };
+  window.FEATURES = { groups: true, accounts: true, presence: true, tripDetails: 'full', serverStats: true, demo: true };
 
   window.Demo = {
     now: at(21, 43, 30),
@@ -127,6 +127,38 @@
 
     // The "New group" sheet as the design shows it.
     newGroup: { name: 'Networks study', picked: ['yassin', 'ali'] },
+
+    // The server dashboard (/dashboard.html?demo=1), in the shape GET /stats will
+    // have (see js/dashboard.js), with the numbers of design/boards/Dashboard.dc.html.
+    dashboard: {
+      host: '192.168.1.8:3000',
+      now: at(21, 43, 30),
+      startedAt: at(20, 20, 30), // up 1 h 23 min
+      phones: [
+        { user: 'yassin', address: '192.168.1.31', format: 'pipe', since: at(20, 24), sent: 64, got: 57, heartbeatAt: at(21, 43, 26) },
+        { user: 'ali', address: '192.168.1.27', format: 'json', since: at(20, 26), sent: 31, got: 40, heartbeatAt: at(21, 43, 29) },
+        { user: 'nour', address: '192.168.1.44', format: 'json', since: at(20, 27), sent: 22, got: 26, heartbeatAt: at(21, 43, 27) },
+        { user: 'amr', address: '192.168.1.23', format: 'json', since: at(20, 31), sent: 48, got: 52, heartbeatAt: at(21, 43, 28) },
+        { user: 'omar', address: '192.168.1.40', format: 'json', since: at(21, 38), sent: 3, got: 9, heartbeatAt: at(21, 43, 23) },
+      ],
+      // Messages per minute, oldest first: [JSON, Pipe] for 21:13 ... 21:42.
+      minutesFrom: at(21, 13),
+      perMinute: [[18, 6], [22, 5], [20, 8], [25, 7], [30, 9], [28, 11], [33, 10], [36, 12], [40, 14], [48, 16],
+        [48, 13], [46, 15], [44, 17], [42, 14], [38, 12], [35, 10], [30, 9], [29, 8], [27, 7], [31, 9],
+        [33, 11], [30, 10], [28, 9], [26, 8], [29, 10], [31, 9], [28, 8], [27, 9], [29, 10], [28, 10]],
+      delivery: { avgMs: 41, p95Ms: 96 },
+      formats: { json: { avgBytes: 139, avgMs: 42 }, pipe: { avgBytes: 85, avgMs: 39 } },
+      waiting: [{ user: 'sara', count: 5, oldest: at(19, 12) }],
+      events: [ // newest first
+        { at: at(21, 43, 7), kind: 'delivered', from: 'amr', to: 'yassin', ms: 49 },
+        { at: at(21, 42, 51), kind: 'delivered', from: 'yassin', to: 'amr', ms: 38 },
+        { at: at(21, 42, 12), kind: 'duplicate', from: 'amr', id: 'amr-1765309327410-13' },
+        { at: at(21, 42, 7), kind: 'delivered', from: 'amr', to: 'nour', ms: 46 },
+        { at: at(21, 38, 2), kind: 'online', user: 'omar', format: 'json' },
+        { at: at(21, 30, 41), kind: 'queued', from: 'ali', to: 'Team 4 (CSEN503)', waitingFor: 'sara' },
+        { at: at(21, 30, 12), kind: 'queued', from: 'amr', to: 'Team 4 (CSEN503)', waitingFor: 'sara' },
+      ],
+    },
 
     // The real-world states, with the words and times of design/boards/States.dc.html.
     // Each one opens a screen and says what the network did; app.js startDemo() reads it.

@@ -11,11 +11,15 @@
 //   presence     who is online right now              (needs presence messages)
 //   tripDetails  "basic": only what this phone measures (sent, server ack)
 //                "full":  every step, with the server's own times
+//   serverStats  the dashboard parts GET /stats does not send yet: uptime, heartbeats,
+//                chart, JSON vs Pipe, phones, delivery times, waiting messages, event log
+//                (the missing fields are listed in js/dashboard.js)
 
 window.FEATURES = {
   groups: true,
   accounts: false,
   presence: false,
   tripDetails: 'basic',
+  serverStats: false,
   demo: false, // true only in demo mode; shows controls that do nothing yet
 };
