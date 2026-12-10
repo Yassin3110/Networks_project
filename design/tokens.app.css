@@ -28,7 +28,7 @@
 .off{background:transparent;border:1px solid transparent;color:var(--text-2)}
 .chip-off{background:var(--track);border:1px solid var(--track-line);color:var(--text-2)}
 .thumb,.off,.chip-off{transition:background-color .2s ease,border-color .2s ease,color .2s ease}
-.press{cursor:pointer;transition:transform .15s ease,filter .15s ease}.press:hover{filter:brightness(1.06)}.press:active{transform:scale(.96)}
+.press{cursor:pointer;transition:transform .15s ease,filter .15s ease}@media (hover:hover){.press:hover{filter:brightness(.95)}}.press:active{transform:scale(.96)}
 .sheet{background:var(--sheet-bg);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--glass-line);border-bottom:none;box-shadow:inset 0 1px 0 var(--glass-hi),0 -10px 40px rgba(0,0,0,.25)}
 .card{background:var(--surface);border:1px solid var(--line)}
 .mine{background:var(--accent);color:#FFFFFF;border:1px solid rgba(255,255,255,.22)}

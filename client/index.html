@@ -1,15 +1,21 @@
 <!DOCTYPE html>
 <!--
-  index.html - the mobile chat app (Mobile UI).
+  index.html - the lamma phone app.
   Only markup lives here. The behaviour is split into small files:
     /protocols/json.js, /protocols/pipe.js  the two wire formats (shared with the server)
     /net.js                                  network layer: connect, send, acks, reconnect
     /js/theme.js                             light / dark theme (runs first, in <head>)
     /css/tokens.css                          colours, radii, fonts (copy of design/tokens.app.css)
+    /js/config.js                            feature flags for things the server cannot do yet
+    /js/demo.js                              demo data for /?demo=1 (matches design/screens)
+    /js/util.js                              clock, 24-hour times, small DOM helpers, avatars
     /js/store.js                             chat logs per contact, saved on the phone
     /js/app.js                               screens, rendering, button handlers
-  The page has three "screens" (login, chat list, chat). Only one is visible
-  at a time; app.js switches between them by toggling the "hidden" attribute.
+  Screens (only one visible at a time; app.js toggles the "hidden" attribute):
+    login, list (Chats), chat (one person or a group).
+  Sheets on top: new chat, message trip, me.
+  data-feature="groups|accounts|presence|demo" marks parts that stay hidden until
+  that feature is on (see js/config.js).
 -->
 <html lang="en">
 <head>
@@ -17,7 +23,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- theme.js fills in the colour from the --bg token -->
   <meta name="theme-color" content="">
-  <title>CSEN503 Chat</title>
+  <title>lamma</title>
   <!-- First, and not deferred: sets light/dark before anything is drawn (no flash) -->
   <script src="/js/theme.js"></script>
   <!-- Fonts are self-hosted in /fonts; phones on the LAN may have no internet -->
@@ -28,96 +34,250 @@
   <script src="/protocols/json.js"></script>
   <script src="/protocols/pipe.js"></script>
   <script src="/net.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/demo.js"></script>
+  <script src="/js/util.js"></script>
   <script src="/js/store.js"></script>
   <script src="/js/app.js" defer></script>
 </head>
 <body>
 
-  <!-- ===== Screen 1: login ===== -->
-  <section id="login-screen" class="screen login">
-    <div class="login-card">
-      <h1>CSEN503 Chat</h1>
-      <p class="muted">Real-time messaging over your local Wi-Fi</p>
-      <form id="login-form" autocomplete="off">
-        <label for="login-name">Username</label>
-        <input id="login-name" maxlength="20" autocapitalize="none" autocorrect="off"
-               spellcheck="false" placeholder="e.g. amr" required>
-        <span class="field-hint">Letters, digits, _ - . (max 20)</span>
-
-        <span class="label">Message format</span>
-        <div class="segmented" role="radiogroup" aria-label="Message format">
-          <label><input type="radio" name="login-format" value="json" checked><span>JSON</span></label>
-          <label><input type="radio" name="login-format" value="pipe"><span>Pipe</span></label>
+  <!-- ===== Screen 1: log in (design/boards/Main.dc.html) ===== -->
+  <section id="login-screen" class="screen login" hidden>
+    <div class="hero">
+      <div class="hero-top">
+        <div class="glass logo-tile">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="fill-accent" d="M4 6.5C4 5.1 5.1 4 6.5 4h7C14.9 4 16 5.1 16 6.5v4c0 1.4-1.1 2.5-2.5 2.5H9l-3.5 3v-3H6.5C5.1 13 4 11.9 4 10.5z"></path><path class="fill-yellow" d="M11 15h4.5l3.5 3v-3c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2h-1v2.5c0 2.5-2 4.5-4.5 4.5H11z"></path></svg>
         </div>
-
-        <p id="login-error" class="form-error" hidden></p>
-        <button type="submit" class="primary">Start chatting</button>
-      </form>
+        <span class="wordmark">lamma</span>
+        <span class="glass host-pill"><span class="dot online"></span><span id="login-host" class="nowrap"></span></span>
+        <button type="button" class="glass press theme-switch small" aria-label="Switch to dark theme" title="Switch to dark theme">
+          <svg class="icon-moon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"></path></svg>
+          <svg class="icon-sun" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg>
+        </button>
+      </div>
+      <h1 class="hero-title">Your people, one Wi-Fi.</h1>
+      <p class="hero-text">Chat live with everyone on this network.</p>
+      <!-- Illustration: stacked chat bubbles, fully inside the header -->
+      <svg class="hero-art" width="112" height="127" viewBox="0 0 150 170" aria-hidden="true">
+        <ellipse class="fill-shadow" cx="80" cy="160" rx="52" ry="7"></ellipse>
+        <path class="fill-yellow" d="M30 20h86c8 0 14 6 14 14v30c0 8-6 14-14 14H62L42 94V78H30c-8 0-14-6-14-14V34c0-8 6-14 14-14z"></path>
+        <circle class="fill-ink" cx="54" cy="49" r="6"></circle><circle class="fill-ink" cx="73" cy="49" r="6"></circle><circle class="fill-ink" cx="92" cy="49" r="6"></circle>
+        <path class="fill-mint" d="M58 92h70c7 0 12 5 12 12v26c0 7-5 12-12 12h-8v14l-18-14H58c-7 0-12-5-12-12v-26c0-7 5-12 12-12z"></path>
+        <path class="stroke-ink" d="M70 112h46M70 124h30" stroke-width="6" stroke-linecap="round"></path>
+      </svg>
     </div>
+
+    <form id="login-form" class="card login-card" autocomplete="off" novalidate>
+      <div class="track" data-feature="accounts">
+        <button type="button" id="tab-login" class="thumb" aria-pressed="true">Log in</button>
+        <button type="button" id="tab-create" class="off" aria-pressed="false">Create account</button>
+      </div>
+
+      <label for="login-name" class="field-label">Username</label>
+      <input id="login-name" class="field" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+
+      <div data-feature="accounts">
+        <label for="login-password" class="field-label tight">Password</label>
+        <input id="login-password" class="field" type="password" autocomplete="current-password">
+      </div>
+
+      <div class="format-row">
+        <span class="format-label">Message format</span>
+        <div class="track small" role="radiogroup" aria-label="Message format" id="login-format">
+          <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
+          <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+        </div>
+        <span class="format-hint">Change it any time</span>
+      </div>
+
+      <p id="login-error" class="form-error" hidden></p>
+      <button type="submit" id="login-submit" class="tinted press btn-main login-cta">Log in</button>
+    </form>
+
+    <div id="login-here" class="card panel here-card" data-feature="presence" hidden>
+      <div id="login-here-avatars" class="avatar-stack"></div>
+      <div class="here-text"><strong id="login-here-count"></strong><br><span id="login-here-names"></span></div>
+    </div>
+
+    <p class="login-foot" data-feature="accounts">Your chats are kept on the laptop's server.</p>
   </section>
 
-  <!-- ===== Screen 2: chat list ===== -->
+  <!-- ===== Screen 2: chats (design/boards/Chats.dc.html) ===== -->
   <section id="list-screen" class="screen" hidden>
-    <header class="topbar">
-      <div class="topbar-title">
-        <h2>Chats</h2>
-        <span class="status"><span id="list-dot" class="dot"></span><span id="list-status">Offline</span></span>
+    <div class="list-scroll">
+      <div class="list-header">
+        <h1 id="greeting" class="title greeting"></h1>
+        <button type="button" class="glass press theme-switch" aria-label="Switch to dark theme" title="Switch to dark theme">
+          <svg class="icon-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"></path></svg>
+          <svg class="icon-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg>
+        </button>
+        <button type="button" id="new-chat-button" class="tinted press btn-square" aria-label="New chat">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        </button>
       </div>
-      <button id="menu-button" class="icon-button" aria-label="Settings">&#9881;</button>
-    </header>
 
-    <!-- Settings panel: who I am, format switch, log out -->
-    <div id="menu-panel" class="menu-panel" hidden>
-      <p>Signed in as <strong id="menu-user"></strong></p>
-      <span class="label">Message format</span>
-      <div class="segmented" role="radiogroup" aria-label="Message format">
-        <label><input type="radio" name="menu-format" value="json"><span>JSON</span></label>
-        <label><input type="radio" name="menu-format" value="pipe"><span>Pipe</span></label>
+      <!-- Status pill: the way into network details (details come later) -->
+      <div id="status-pill" class="status-pill" role="status">
+        <span class="dot"></span>
+        <strong id="status-word"></strong>
+        <span id="status-detail"></span>
+        <svg data-feature="demo" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
       </div>
-      <button id="logout-button" class="secondary">Log out</button>
+
+      <div class="search list-search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <label for="search" class="sr-only">Search</label>
+        <input id="search" type="search" placeholder="Search people, groups and messages" autocomplete="off">
+      </div>
+
+      <div data-feature="presence">
+        <div class="section-head">
+          <h2 class="section-title">On this network</h2>
+          <span id="online-count" class="meta-text nowrap"></span>
+        </div>
+        <div id="online-row" class="online-row"></div>
+      </div>
+
+      <div class="chips" role="tablist" aria-label="Filter chats" data-feature="groups">
+        <button type="button" role="tab" class="chip thumb" data-filter="all" aria-selected="true">All</button>
+        <button type="button" role="tab" class="chip chip-off" data-filter="people" aria-selected="false">People</button>
+        <button type="button" role="tab" class="chip chip-off" data-filter="groups" aria-selected="false">Groups</button>
+      </div>
+
+      <h2 class="section-title recent-title">Recent</h2>
+      <div id="chat-list" class="card list"></div>
+      <p id="empty-list" class="empty" hidden>No chats yet</p>
     </div>
 
-    <ul id="chat-list" class="chat-list"></ul>
-    <p id="empty-list" class="empty muted">No chats yet. Tap + to message someone.</p>
+    <!-- Tab bar: one glass container -->
+    <nav aria-label="Main" class="glass tabbar">
+      <a href="#" class="tab" aria-current="page" id="tab-chats">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-4 3v-3a2 2 0 0 1-2-2z"></path></svg>Chats</a>
+      <a href="#" class="tab press" id="tab-people">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M16 14c2.8 0 5 2.2 5 5"></path></svg>People</a>
+      <a href="#" class="tab press" id="tab-me">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"></path></svg>Me</a>
+    </nav>
 
-    <button id="new-chat-button" class="fab" aria-label="New chat">+</button>
+    <!-- New chat sheet (design/boards/NewGroup.dc.html) -->
+    <div id="new-chat-sheet" class="scrim" hidden>
+      <div class="sheet-gap fixed" data-close></div>
+      <form id="new-chat-form" class="sheet sheet-panel tall" autocomplete="off" novalidate>
+        <div class="grabber"></div>
+        <div class="sheet-head">
+          <h1 class="title sheet-title">New chat</h1>
+          <button type="button" class="glass press btn-close" aria-label="Close" data-close>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <div class="track sheet-track" data-feature="groups">
+          <button type="button" id="mode-person" class="thumb" aria-pressed="true">Message someone</button>
+          <button type="button" id="mode-group" class="off" aria-pressed="false">New group</button>
+        </div>
 
-    <!-- "New chat" sheet: type the username of the person to message -->
-    <div id="new-chat-sheet" class="sheet-backdrop" hidden>
-      <form id="new-chat-form" class="sheet" autocomplete="off">
-        <h3>New chat</h3>
-        <label for="new-chat-name">Username</label>
-        <input id="new-chat-name" maxlength="20" autocapitalize="none" autocorrect="off"
-               spellcheck="false" placeholder="who do you want to message?" required>
-        <p id="new-chat-error" class="form-error" hidden></p>
-        <div class="sheet-actions">
-          <button type="button" id="new-chat-cancel" class="secondary">Cancel</button>
-          <button type="submit" class="primary">Open chat</button>
+        <div id="person-pane" class="sheet-pane">
+          <label for="new-chat-name" class="field-label">Username</label>
+          <input id="new-chat-name" class="field on-sheet" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false">
+          <p id="new-chat-error" class="form-error" hidden></p>
+          <button type="submit" class="tinted press btn-main sheet-cta">Open chat</button>
+        </div>
+
+        <div id="group-pane" class="sheet-pane" hidden>
+          <label for="group-name" class="field-label">Group name</label>
+          <input id="group-name" class="field on-sheet" maxlength="40">
+          <div class="section-head pick-head">
+            <span class="format-label">Add people</span>
+            <span class="meta-text nowrap"><span id="picked-count">0</span> picked</span>
+          </div>
+          <div id="people-pick" class="card list"></div>
+          <p class="sheet-note">The group lives on the laptop's server. Anyone offline gets every message as soon as their phone reconnects.</p>
+          <button type="button" id="create-group" class="tinted press btn-main sheet-cta">Pick at least one person</button>
         </div>
       </form>
     </div>
+
+    <!-- Me sheet: who I am, message format, log out -->
+    <div id="me-sheet" class="scrim" hidden>
+      <div class="sheet-gap" data-close></div>
+      <div class="sheet sheet-panel">
+        <div class="grabber"></div>
+        <div class="sheet-head">
+          <h1 class="title sheet-title">Me</h1>
+          <button type="button" class="glass press btn-close" aria-label="Close" data-close>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <p class="me-line">Signed in as <strong id="me-name"></strong></p>
+        <div class="format-row">
+          <span class="format-label">Message format</span>
+          <div class="track small" role="radiogroup" aria-label="Message format" id="me-format">
+            <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
+            <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+          </div>
+        </div>
+        <button type="button" id="logout-button" class="chip-off press btn-main btn-quiet">Log out</button>
+      </div>
+    </div>
   </section>
 
-  <!-- ===== Screen 3: one conversation ===== -->
+  <!-- ===== Screen 3: one chat or group (design/boards/Chat.dc.html, Group.dc.html) ===== -->
   <section id="chat-screen" class="screen" hidden>
-    <header class="topbar">
-      <button id="back-button" class="icon-button" aria-label="Back">&#8249;</button>
-      <div class="topbar-title">
-        <h2 id="chat-title"></h2>
-        <span class="status"><span id="chat-dot" class="dot"></span><span id="chat-status">Offline</span></span>
+    <header class="glass bar">
+      <button type="button" id="back-button" class="ib press" aria-label="Back to chats">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </button>
+      <span id="chat-avatar" class="avatar md"></span>
+      <div class="bar-title">
+        <div id="chat-title" class="bar-name"></div>
+        <div id="chat-sub" class="bar-sub"></div>
       </div>
+      <button type="button" class="ib press" id="details-button" aria-label="Chat details" data-feature="demo">
+        <svg class="icon-info" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.5"></path></svg>
+        <svg class="icon-members" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" hidden><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M16 14c2.8 0 5 2.2 5 5"></path></svg>
+      </button>
     </header>
 
     <ol id="message-list" class="message-list"></ol>
 
-    <form id="composer" class="composer" autocomplete="off">
-      <textarea id="composer-text" rows="1" maxlength="2000" placeholder="Message"
-                enterkeyhint="send"></textarea>
-      <button type="submit" id="send-button" class="send-button" aria-label="Send">&#10148;</button>
+    <form id="composer" class="glass composer" autocomplete="off">
+      <button type="button" class="ib press" aria-label="More options" data-feature="demo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      </button>
+      <label for="composer-text" class="sr-only">Message</label>
+      <textarea id="composer-text" rows="1" maxlength="2000" enterkeyhint="send"></textarea>
+      <button type="submit" id="send-button" class="tinted press btn-square" aria-label="Send">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"></path></svg>
+      </button>
     </form>
+
+    <!-- Message trip sheet (design/boards/MessageInfo.dc.html) -->
+    <div id="trip-sheet" class="scrim trip" hidden>
+      <div id="trip-bubble" class="trip-top" data-close></div>
+      <div class="sheet sheet-panel tall" role="dialog" aria-labelledby="trip-title">
+        <div class="grabber"></div>
+        <div class="sheet-head">
+          <h1 id="trip-title" class="title sheet-title">Message trip</h1>
+          <button type="button" class="glass press btn-close" aria-label="Close" data-close>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <p id="trip-summary" class="trip-summary"></p>
+        <div id="trip-steps" class="card panel timeline"></div>
+        <div class="section-head wire-head">
+          <h2 class="section-title">What went over Wi-Fi</h2>
+          <div class="track small" role="radiogroup" aria-label="Show as" id="wire-format">
+            <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
+            <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+          </div>
+        </div>
+        <pre id="wire-frame" class="wire"></pre>
+        <div id="wire-caption" class="meta-text wire-caption"></div>
+      </div>
+    </div>
   </section>
 
   <!-- Small pop-up note for errors from the server -->
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="glass toast" role="status" hidden></div>
 </body>
 </html>

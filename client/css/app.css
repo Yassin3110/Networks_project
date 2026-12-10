@@ -5,15 +5,20 @@
 
    Rules (see .claude/skills/lamma-ui/SKILL.md):
    - No colour values written here: hex colours live only in tokens.css. The
-     only literal colours below are the boards' black shadows, kept as they are.
+     only literal colours below are the boards' black/white shadows and overlays,
+     kept as they are.
    - Flat fills only (the skill's hard rules).
    - Every backdrop-filter has a -webkit-backdrop-filter twin (iOS Safari).
+   - Values come from design/boards/*.dc.html, unchanged.
 
    Sections:
      1. Base
-     2. Design components (from design/boards/*.dc.html, values unchanged)
-     3. Legacy screens (TEMPORARY: the current markup, restyled on the
-        tokens. Phase 2 deletes each part as its screen is rebuilt.) */
+     2. Shared components
+     3. Log in screen      (Main.dc.html)
+     4. Chats screen       (Chats.dc.html)
+     5. Sheets             (NewGroup.dc.html, Me)
+     6. Chat screen        (Chat.dc.html, Group.dc.html)
+     7. Message trip sheet (MessageInfo.dc.html) */
 
 
 /* ================================================================
@@ -76,6 +81,21 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 /* Numbers and values never wrap. */
 .nowrap { white-space: nowrap; }
 
+/* Touch targets: at least 44 px, even where the design draws a smaller control.
+   An invisible ::after area grows past the edges; the look does not change.
+   Side-by-side options in a track only grow up and down, so they never overlap. */
+.track > button, .chip, .tip-ok, .btn-close, .theme-switch { position: relative; }
+.track > button::after, .chip::after, .tip-ok::after, .btn-close::after, .theme-switch::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--tap));
+  height: max(100%, var(--tap));
+  transform: translate(-50%, -50%);
+}
+.track > button::after, .chip::after { width: 100%; }
+
 @media (prefers-reduced-motion: reduce) {
   .press, .thumb, .off, .chip-off { transition: none; }
   .press:active { transform: none; }
@@ -83,7 +103,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 
 /* ================================================================
-   2. Design components
+   2. Shared components
    ================================================================ */
 
 /* ---------- Type ---------- */
@@ -109,9 +129,20 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .section-title { margin: 0; font-size: 15px; font-weight: 700; }
 .meta-text { font-size: 12px; color: var(--text-2); }
 
-/* ---------- Links that look like rows ---------- */
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
 
-.row { color: inherit; text-decoration: none; }
+/* ---------- SVG colours (no hex in the markup) ---------- */
+
+.fill-accent { fill: var(--accent); }
+.fill-yellow { fill: var(--yellow); }
+.fill-mint { fill: var(--mint); }
+.fill-ink { fill: var(--on-avatar); }
+.stroke-ink { stroke: var(--on-avatar); }
+.fill-shadow { fill: rgba(0, 0, 0, 0.25); }
 
 /* ---------- Buttons ---------- */
 
@@ -125,10 +156,11 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   text-decoration: none;
 }
 
-/* Square 44 px button: add .glass (theme switch, close) or .tinted (+, Send). */
+/* Square 44 px button: add .glass or .tinted. */
 .btn-square {
   width: var(--tap);
   height: var(--tap);
@@ -141,6 +173,33 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   flex-shrink: 0;
 }
 .btn-square.tinted { color: var(--on-accent); }
+
+/* Theme switch (moon in light, sun in dark): add .glass .press. */
+.theme-switch {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-btn);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+  flex-shrink: 0;
+}
+.theme-switch.small { width: 40px; height: 40px; }
+
+/* Close button on sheets: add .glass .press. */
+.btn-close {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-btn);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+  flex-shrink: 0;
+}
 
 /* Icon button inside a glass bar (back, details, more): no glass of its own. */
 .ib {
@@ -165,6 +224,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   font-size: 13px;
   font-weight: 600;
 }
+.field-label.tight { margin-top: 14px; }
 
 .field {
   width: 100%;
@@ -177,10 +237,13 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   background: var(--surface-2);
   outline: none;
 }
+.field.on-sheet { background: var(--surface); }
 .field:focus {
   border: 1.5px solid var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+
+.form-error { color: var(--red-text); font-size: 13px; font-weight: 600; margin: 10px 0 0; }
 
 /* Search box: icon + borderless input inside one outlined box. */
 .search {
@@ -193,6 +256,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   gap: 10px;
   padding: 0 14px;
   color: var(--text-2);
+  flex-shrink: 0;
 }
 .search input {
   flex: 1;
@@ -202,6 +266,8 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   background: transparent;
   font: 400 15px var(--font-body);
   color: var(--text);
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 /* ---------- Segmented controls and chips ---------- */
@@ -214,6 +280,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   border-radius: var(--r-pill);
   padding: 4px;
   gap: 4px;
+  flex-shrink: 0;
 }
 .track > button {
   flex: 1;
@@ -221,6 +288,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   border-radius: var(--r-pill);
   font: 600 14px var(--font-body);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 /* Small track: the one-row JSON / Pipe picker. */
@@ -234,6 +302,17 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   padding: 0 8px;
   font-size: 12px;
 }
+
+/* "Message format" + picker + hint, on one row. */
+.format-row {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.format-label { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.format-hint { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 
 /* Filter chip: .thumb when selected, .chip-off otherwise. */
 .chip {
@@ -258,21 +337,6 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* ---------- Pills and badges ---------- */
 
-/* Connection status pill (Chats header). */
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  border: 1px solid var(--green-line);
-  background: var(--green-soft);
-  font: 500 12px var(--font-body);
-  padding: 5px 8px 5px 10px;
-  border-radius: var(--r-pill);
-  color: var(--text-2);
-}
-.status-pill strong { color: var(--green-text); font-weight: 700; }
-
 /* Unread count. */
 .badge {
   min-width: 20px;
@@ -289,23 +353,10 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   white-space: nowrap;
 }
 
-/* "Today" above the first message of a day. */
-.day-pill {
-  align-self: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  padding: 4px 12px;
-  border-radius: var(--r-pill);
-  margin-bottom: 6px;
-}
-
 /* ---------- Avatars ---------- */
 
 /* Round pastel avatar with the first letter. The colour comes from
-   --avatar (set per person, e.g. style="--avatar: var(--avatar-ali)"). */
+   --avatar, set per person by app.js (Util.avatarColor). */
 .avatar {
   width: 44px;
   height: 44px;
@@ -321,17 +372,21 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 .avatar.lg { width: 54px; height: 54px; font-size: 18px; border: 1px solid var(--avatar-line); }
 .avatar.md { width: 42px; height: 42px; border: 1px solid var(--avatar-line); }
+.avatar.pick { width: 40px; height: 40px; font-size: 15px; border: 1px solid var(--avatar-line); }
 .avatar.sm { width: 32px; height: 32px; font-size: 13px; border: 2px solid var(--surface); }
-.avatar.group { border-radius: 14px; font-size: 14px; }
+.avatar.xs { width: 30px; height: 30px; font-size: 12px; border: 1px solid var(--avatar-line); }
+.avatar.group { border-radius: 14px; font-size: 14px; border: none; }
+
 /* Offline person: dashed outline, no colour. */
 .avatar.away {
   background: var(--surface-2);
   color: var(--text-2);
   border: 1.5px dashed var(--line);
 }
+.avatar.lg.away { background: var(--surface); }
 
 /* Green "online" mark on the corner of an avatar. */
-.avatar .presence {
+.presence {
   position: absolute;
   right: -1px;
   bottom: -1px;
@@ -341,6 +396,17 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   background: var(--green);
   border: 3px solid var(--bg);
 }
+.avatar.md .presence {
+  right: -2px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+  border: 2.5px solid var(--surface);
+}
+
+/* Overlapping small avatars ("3 people are here"). */
+.avatar-stack { display: flex; }
+.avatar-stack .avatar + .avatar { margin-left: -8px; }
 
 /* ---------- Cards and grouped lists ---------- */
 
@@ -348,95 +414,290 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .panel { border-radius: var(--r-card); }
 
 /* Grouped list: radius 20 on the group, 0 on the rows, hairlines between. */
-.list { border-radius: var(--r-card); overflow: hidden; }
+.list { border-radius: var(--r-card); overflow: hidden; flex-shrink: 0; }
+.list:empty { display: none; }
+
+/* ---------- Grabber, scrim and sheets ---------- */
+
+/* Dims the screen behind a sheet. */
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+}
+.sheet-gap { flex: 1; min-height: 56px; }
+.sheet-gap.fixed { flex: none; height: 56px; }
+
+/* Sheet layout: add .sheet for the material. .tall fills the screen below the gap. */
+.sheet-panel {
+  position: relative;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  padding: 10px 18px max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.sheet-panel.tall { flex: 1; }
+
+/* The small handle at the top of a sheet. */
+.grabber {
+  width: 40px;
+  height: 5px;
+  border-radius: var(--r-pill);
+  background: var(--line);
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.sheet-head { display: flex; align-items: center; margin-top: 12px; flex-shrink: 0; }
+.sheet-title { flex: 1; line-height: normal; letter-spacing: -0.4px; }
+
+/* ---------- Toast ---------- */
+
+/* Short note near the bottom of the screen: add .glass. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  border-radius: var(--r-btn);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  z-index: 20;
+}
+
+
+/* ================================================================
+   3. Log in screen
+   ================================================================ */
+
+.screen.login { overflow-y: auto; }
+
+.hero {
+  background: var(--hero);
+  padding: 18px 18px 60px 22px;
+  padding-top: max(18px, env(safe-area-inset-top));
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.hero-top { display: flex; align-items: center; gap: 8px; }
+
+.logo-tile {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* The server address. Glass, but without the drop shadow. */
+.glass.host-pill {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: var(--r-pill);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+
+.hero-title {
+  margin: 30px 0 0;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--on-accent);
+  letter-spacing: -1px;
+  max-width: 220px;
+}
+.hero-text {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--on-accent);
+  max-width: 220px;
+}
+.hero-art { position: absolute; right: 18px; top: 76px; }
+
+.login-card {
+  margin: -46px 12px 0;
+  border-radius: var(--r-card);
+  padding: 18px;
+  position: relative;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14);
+  flex-shrink: 0;
+}
+.login-cta { margin-top: 18px; }
+
+.here-card {
+  margin: 14px 12px 0;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.here-text { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.here-text strong { color: var(--text); }
+
+.login-foot {
+  margin: auto 24px 22px;
+  padding-top: 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+  text-align: center;
+}
+
+
+/* ================================================================
+   4. Chats screen
+   ================================================================ */
+
+/* Everything above the tab bar scrolls; 96 px keeps the last row clear of it. */
+.list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 96px;
+}
+
+.list-header {
+  padding: 18px 18px 0;
+  padding-top: max(18px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.greeting { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Connection status pill. Green while online, neutral otherwise
+   (Phase 3 adds the full offline and reconnecting states). */
+.status-pill {
+  margin: 10px 18px 0;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  border: 1px solid var(--green-line);
+  background: var(--green-soft);
+  font: 500 12px var(--font-body);
+  padding: 5px 8px 5px 10px;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.status-pill strong { color: var(--green-text); font-weight: 700; }
+.status-pill .dot { background: var(--green); }
+.status-pill.idle { border-color: var(--track-line); background: var(--track); }
+.status-pill.idle strong { color: var(--text); }
+.status-pill.idle .dot { background: var(--text-3); }
+
+.list-search { margin: 14px 18px 0; }
+
+.list-scroll > .section-head { margin: 18px 18px 0; }
+.list-scroll > div > .section-head { margin: 18px 18px 0; }
+
+/* "On this network": big avatars with names. */
+.online-row {
+  margin-top: 10px;
+  padding: 0 18px;
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+}
+.person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 58px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: 600 12px var(--font-body);
+}
+.person.away { color: var(--text-2); }
+
+.chips { margin: 20px 18px 0; display: flex; gap: 8px; flex-shrink: 0; }
+
+.recent-title { margin: 16px 18px 8px; }
+.list-scroll > .list { margin: 0 12px; }
+
+.empty {
+  margin: 0 12px;
+  padding: 40px 24px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+/* One chat in the Recent list. */
 .list-row {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 11px 12px;
+  border: none;
   border-radius: 0;
+  background: transparent;
   color: inherit;
-  text-decoration: none;
+  text-align: left;
+  font: inherit;
 }
 .list-row + .list-row { border-top: 1px solid var(--line-soft); }
 .list-row-main { flex: 1; min-width: 0; }
-.list-row-name { display: block; font-weight: 700; font-size: 15px; }
-.list-row-preview {
+.list-row-name {
   display: block;
-  font-size: 13px;
-  color: var(--text-2);
+  font-weight: 700;
+  font-size: 15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.list-row-time {
-  font-size: 12px;
-  color: var(--text-3);
+.list-row-preview {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.list-row-preview .preview-text { overflow: hidden; text-overflow: ellipsis; }
+.list-row-preview .tick { flex-shrink: 0; }
+.list-row-preview .tick.delivered { color: var(--accent-text); }
+.preview-failed { color: var(--red-text); font-weight: 700; flex-shrink: 0; margin-right: 2px; }
+.list-row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
   align-self: flex-start;
   margin-top: 4px;
-  white-space: nowrap;
 }
-
-/* Recessed box inside a card (states board, dashboard). */
-.inner { background: var(--surface-2); border: 1px solid var(--line); }
-
-/* ---------- Messages ---------- */
-
-/* A bubble: add .mine or .theirs for the material. Radius 18, 6 on the tail. */
-.bubble {
-  max-width: 78%;
-  padding: 9px 12px 6px;
-}
-.bubble.mine { align-self: flex-end; border-radius: var(--r-bubble) var(--r-bubble) var(--r-tail) var(--r-bubble); }
-.bubble.theirs { align-self: flex-start; border-radius: var(--r-bubble) var(--r-bubble) var(--r-bubble) var(--r-tail); }
-
-.bubble .text {
-  font-size: 15px;
-  line-height: 1.4;
-  white-space: pre-wrap;     /* keep the newlines the sender typed */
-  overflow-wrap: anywhere;   /* break very long words and links */
-}
-
-.bubble .meta {
-  font-size: 11px;
-  text-align: right;
-  margin-top: 2px;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
-.bubble.theirs .meta { color: var(--text-3); }
-
-/* ✓ and ✓✓ sit close together. */
-.tick { font-weight: 700; letter-spacing: -2px; }
-
-/* The selected message (its trip sheet is open, or the tip points at it). */
-.bubble.selected { outline: 3px solid var(--yellow); outline-offset: 2px; }
-
-/* Inline code inside a message. */
-.code-inline {
-  font-family: ui-monospace, Menlo, monospace;
-  background: rgba(0, 0, 0, 0.28);
-  padding: 1px 5px;
-  border-radius: 6px;
-}
-
-/* ---------- Glass bars ---------- */
-
-/* Floating chat header: add .glass. */
-.bar {
-  margin: 10px 10px 0;
-  border-radius: var(--r-card);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  position: relative;
-  z-index: 3;
-  flex-shrink: 0;
-}
+.list-row-time { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.list-row-time.unread { color: var(--accent-text); font-weight: 700; }
 
 /* Bottom tab bar: add .glass. */
 .tabbar {
@@ -474,44 +735,232 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   font-weight: 700;
 }
 
-/* ---------- Sheets ---------- */
 
-/* Dims the screen behind a sheet. */
-.scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  z-index: 10;
+/* ================================================================
+   5. Sheets (new chat, me)
+   ================================================================ */
+
+.sheet-track { margin-top: 14px; }
+
+.sheet-pane { display: flex; flex-direction: column; flex: 1; }
+.sheet-cta { margin-top: auto; }
+#person-pane .sheet-cta { margin-top: 18px; } /* short sheet: fixed space above the button */
+
+.pick-head { margin: 16px 0 8px; }
+
+/* One person in "Add people": the whole row is a checkbox. */
+.pick-row {
+  width: 100%;
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  min-height: 62px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-body);
+  text-align: left;
+}
+.pick-row + .pick-row { border-top: 1px solid var(--line-soft); }
+.pick-row[aria-checked="true"] { background: var(--accent-soft); }
+.pick-main { flex: 1; min-width: 0; }
+.pick-name { display: block; font-weight: 700; font-size: 15px; color: var(--text); }
+.pick-status { display: block; font-size: 12px; font-weight: 600; color: var(--green-text); }
+.pick-status.away { color: var(--text-2); }
+.check {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: transparent;
+  border: 2px solid var(--text-3);
+  color: transparent;
+}
+.pick-row[aria-checked="true"] .check {
+  background: var(--accent);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: var(--on-accent);
 }
 
-/* Sheet layout: add .sheet for the material. 56 px of the screen stays visible above it. */
-.sheet-panel {
+.sheet-note { margin: 12px 4px 18px; font-size: 12px; line-height: 1.5; color: var(--text-2); }
+
+/* Me sheet */
+.me-line { margin: 14px 0 0; font-size: 15px; color: var(--text-2); }
+.me-line strong { color: var(--text); }
+.btn-quiet { margin-top: 18px; color: var(--text); }
+
+
+/* ================================================================
+   6. Chat screen (one person or a group)
+   ================================================================ */
+
+/* Floating glass header: back, avatar, name, details. */
+.bar {
+  margin: 10px 10px 0;
+  margin-top: max(10px, env(safe-area-inset-top));
+  border-radius: var(--r-card);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
   position: relative;
-  max-height: calc(100% - 56px);
-  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
-  padding: 10px 18px max(20px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-}
-
-/* The small handle at the top of a sheet. */
-.grabber {
-  width: 40px;
-  height: 5px;
-  border-radius: var(--r-pill);
-  background: var(--line);
-  align-self: center;
+  z-index: 3;
   flex-shrink: 0;
 }
+.bar-title { flex: 1; min-width: 0; }
+.bar-name {
+  font-weight: 700;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar-sub { font-size: 12px; color: var(--text-2); display: flex; gap: 8px; flex-wrap: wrap; }
+.bar-sub .online { color: var(--green-text); font-weight: 600; }
 
-/* ---------- Tooltip and toast ---------- */
+.message-list {
+  list-style: none;
+  margin: 0;
+  padding: 14px 12px 8px;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 
-/* Dark tip with a yellow "Got it" (first chat visit). */
+/* One row of the list: a bubble, plus the tip when it is shown. */
+.msg { display: flex; flex-direction: column; position: relative; }
+.msg.pause { margin-top: 6px; }       /* 2 minutes or more since the last message */
+.msg.group-turn { margin-top: 4px; }  /* group: switches between my side and theirs */
+.msg:has(> .bubble.selected) { margin-top: 6px; } /* room for the yellow ring */
+
+/* "Today" above the first message of a day. */
+.day-pill {
+  align-self: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  margin-bottom: 6px;
+}
+/* In a group, the day pill has a line about the group under it. */
+.day-block {
+  align-self: center;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: center;
+  line-height: 1.5;
+}
+.day-block .day-chip {
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+}
+.day-block .system-note { display: inline-block; margin-top: 8px; }
+
+/* A bubble: .mine or .theirs give the material. Radius 18, 6 on the tail. */
+.bubble {
+  box-sizing: content-box; /* as in the boards: 78% is the text width, padding comes on top */
+  max-width: 78%;
+  padding: 9px 12px 6px;
+  text-align: left;
+  font: inherit;
+}
+.bubble.mine { align-self: flex-end; border-radius: var(--r-bubble) var(--r-bubble) var(--r-tail) var(--r-bubble); }
+.bubble.theirs { align-self: flex-start; border-radius: var(--r-bubble) var(--r-bubble) var(--r-bubble) var(--r-tail); }
+
+.bubble .text {
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: pre-wrap;     /* keep the newlines the sender typed */
+  overflow-wrap: anywhere;   /* break very long words and links */
+}
+.bubble .meta {
+  font-size: 11px;
+  text-align: right;
+  margin-top: 2px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.bubble.theirs .meta { color: var(--text-3); }
+
+/* Ticks. ✓ and ✓✓ are SVG at the boards' size (✓✓ is about 15.5 x 5.5 px next to
+   11 px text), in em so they grow with the text around them; colour follows the text. */
+.tick { display: inline-flex; align-items: center; font-weight: 700; }
+.tick-svg {
+  height: 0.55em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.tick-svg.single { width: 0.7em; }
+.tick-svg.double { width: 1.35em; }
+
+/* Text between backticks: `like this`. */
+.code-inline {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  background: rgba(0, 0, 0, 0.28);
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+.bubble.theirs .code-inline { background: var(--track); }
+
+/* The selected message (its trip sheet is open, or the tip points at it). */
+.bubble.selected { outline: 3px solid var(--yellow); outline-offset: 2px; }
+
+/* A message the server refused, or that was never confirmed. */
+.bubble.failed {
+  background: var(--red-soft);
+  color: var(--text);
+  border: 1px solid var(--red-line);
+}
+.bubble.failed .meta { color: var(--red-text); font-weight: 600; }
+
+/* Group: someone else's message, with a small avatar and their name. */
+.group-row { flex-direction: row; gap: 8px; align-items: flex-end; }
+.group-row .bubble { max-width: 74%; padding: 8px 12px 6px; }
+.sender { font-size: 12px; font-weight: 700; }
+
+/* Group: my message says how many members have it. */
+.bubble .meta.group-meta { margin-top: 3px; gap: 6px; }
+.delivered-pill {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: var(--r-pill);
+  padding: 1px 7px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bubble-note {
+  align-self: flex-end;
+  max-width: 300px;
+  font-size: 12px;
+  color: var(--text-2);
+  margin-right: 4px;
+  text-align: right;
+}
+
+/* Dark tip with a yellow "Got it" (first time a chat has one of my messages). */
 .tip {
   position: absolute;
+  right: 0;
+  top: calc(100% + 16px);
   width: 232px;
   background: var(--tip);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -524,6 +973,19 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 14px 32px rgba(0, 0, 0, 0.35);
   z-index: 2;
 }
+.tip-arrow {
+  box-sizing: content-box;
+  position: absolute;
+  top: -8px;
+  right: 36px;
+  width: 14px;
+  height: 14px;
+  background: var(--tip);
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  transform: rotate(45deg);
+  border-radius: 2px 0 0 0;
+}
 .tip-text { flex: 1; font-size: 14px; font-weight: 600; line-height: 1.35; }
 .tip-ok {
   height: 34px;
@@ -535,356 +997,108 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   font: 700 13px var(--font-body);
   flex-shrink: 0;
 }
+/* Room under the last message, so the tip below it can scroll into view. */
+.message-list.has-tip { padding-bottom: 96px; }
 
-/* Short note at the bottom of the screen: add .glass. */
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 96px;
-  transform: translateX(-50%);
-  max-width: calc(100vw - 24px);
-  padding: 10px 14px;
-  border-radius: var(--r-btn);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-  z-index: 20;
-}
-
-
-/* ================================================================
-   3. Legacy screens (TEMPORARY)
-   The current index.html markup, restyled on the tokens so the app keeps
-   working during Phase 1. Phase 2 removes each block when its screen is
-   rebuilt from the boards.
-   ================================================================ */
-
-.muted { color: var(--text-2); }
-
-/* ---------- Legacy: login ---------- */
-
-.login {
-  justify-content: center;
-  padding: 24px;
-  background: var(--hero);
-  max-width: none;
-}
-
-.login-card {
-  width: 100%;
-  max-width: 380px;
-  margin: 0 auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  padding: 28px 22px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14);
-}
-.login-card h1 {
-  margin: 0 0 4px;
-  font-family: var(--font-title);
-  font-weight: 800;
-  font-size: 24px;
-  letter-spacing: -0.6px;
-}
-.login-card p.muted { margin: 0 0 22px; }
-
-label, .label {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  margin: 14px 0 6px;
-}
-
-input:not([type]), input[type="text"], textarea {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--r-input);
-  padding: 12px 14px;
-  background: var(--surface-2);
-  color: var(--text);
-  outline: none;
-  font-size: 16px; /* 16 px stops iPhones zooming in on focus */
-}
-input:not([type]):focus, input[type="text"]:focus, textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.field-hint { font-size: 12px; color: var(--text-2); }
-.form-error { color: var(--red-text); font-size: 14px; margin: 10px 0 0; }
-
-.primary, .secondary {
-  border-radius: var(--r-btn);
-  padding: 12px 18px;
-  font-weight: 700;
-  min-height: var(--tap);
-}
-.primary {
-  background: var(--accent);
-  color: var(--on-accent);
-  border: 1px solid var(--track-line);
-}
-.secondary {
-  background: var(--track);
-  color: var(--text);
-  border: 1px solid var(--track-line);
-}
-.login .primary { width: 100%; margin-top: 22px; }
-
-/* JSON / Pipe radio switch. */
-.segmented {
-  display: flex;
-  background: var(--track);
-  border: 1px solid var(--track-line);
-  border-radius: var(--r-pill);
-  padding: 4px;
-  gap: 4px;
-}
-.segmented label { flex: 1; margin: 0; }
-.segmented input { position: absolute; opacity: 0; pointer-events: none; }
-.segmented span {
-  display: block;
-  text-align: center;
-  padding: 9px 0;
-  border-radius: var(--r-pill);
-  border: 1px solid transparent;
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--text-2);
-}
-.segmented input:checked + span {
-  background: var(--thumb-bg);
-  border-color: var(--thumb-line);
-  box-shadow: inset 0 1px 0 var(--glass-hi), 0 1px 4px rgba(0, 0, 0, 0.16);
-  color: var(--text);
-  font-weight: 700;
-}
-.segmented input:focus-visible + span { outline: 2px solid var(--accent); }
-
-/* ---------- Legacy: top bar ---------- */
-
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 10px 0;
-  padding: 8px 10px;
-  border-radius: var(--r-card);
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid var(--glass-line);
-  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
-  flex-shrink: 0;
-  position: relative;
-  z-index: 3;
-}
-.topbar-title { flex: 1; min-width: 0; padding-left: 4px; }
-.topbar h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.topbar .status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.topbar .dot { width: 8px; height: 8px; }
-.dot.connecting { background: var(--yellow-line); }
-.dot.offline { background: var(--red-line); }
-
-.icon-button {
-  width: var(--tap);
-  height: var(--tap);
-  border-radius: var(--r-btn);
-  background: var(--track);
-  border: 1px solid var(--track-line);
-  color: var(--text);
-  font-size: 22px;
-  line-height: 1;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-/* ---------- Legacy: settings panel ---------- */
-
-.menu-panel {
-  margin: 8px 12px 0;
-  padding: 4px 16px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  flex-shrink: 0;
-}
-.menu-panel p { margin: 12px 0 0; }
-.menu-panel .secondary { margin-top: 14px; width: 100%; }
-
-/* ---------- Legacy: chat list ---------- */
-
-.chat-list {
-  list-style: none;
-  margin: 12px 12px 0;
-  padding: 0;
-  overflow-y: auto;
-  flex: 0 1 auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-}
-.chat-list:empty { display: none; }
-
-.chat-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 12px;
-  cursor: pointer;
-}
-.chat-row + .chat-row { border-top: 1px solid var(--line-soft); }
-.chat-row:active { background: var(--surface-2); }
-
-.chat-row-main { flex: 1; min-width: 0; }
-.chat-row-name { font-weight: 700; font-size: 15px; }
-.chat-row-preview {
-  color: var(--text-2);
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chat-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.chat-row-time { font-size: 12px; color: var(--text-3); white-space: nowrap; }
-
-.empty { text-align: center; padding: 40px 24px; }
-
-.fab {
-  position: absolute;
-  right: 20px;
-  bottom: max(20px, env(safe-area-inset-bottom));
-  width: 56px;
-  height: 56px;
-  border-radius: var(--r-btn);
-  background: var(--accent);
-  color: var(--on-accent);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 18px rgba(26, 111, 224, 0.3);
-  font-size: 30px;
-  line-height: 1;
-}
-
-/* ---------- Legacy: new chat sheet ---------- */
-/* The form already has class "sheet", so it gets the sheet material from tokens.css. */
-
-.sheet-backdrop {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  display: flex;
-  align-items: flex-end;
-  z-index: 10;
-}
-.sheet-backdrop .sheet {
-  width: 100%;
-  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
-  padding: 20px 18px max(20px, env(safe-area-inset-bottom));
-}
-.sheet-backdrop h3 {
-  margin: 0;
-  font-family: var(--font-title);
-  font-weight: 800;
-  font-size: 20px;
-  letter-spacing: -0.4px;
-}
-.sheet-actions { display: flex; gap: 10px; margin-top: 18px; }
-.sheet-actions button { flex: 1; }
-
-/* ---------- Legacy: messages ---------- */
-/* Bubbles already use .bubble .mine .theirs (design + tokens). */
-
-.message-list {
-  list-style: none;
-  margin: 0;
-  padding: 14px 12px 8px;
-  overflow-y: auto;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.day-divider {
-  align-self: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  padding: 4px 12px;
-  border-radius: var(--r-pill);
-  margin-bottom: 6px;
-}
-
-.bubble.failed {
-  background: var(--red-soft);
-  color: var(--text);
-  border: 1px solid var(--red-line);
-  cursor: pointer;
-}
-.tick.failed, .reason { color: var(--red-text); letter-spacing: 0; }
-
-/* ---------- Legacy: composer ---------- */
-
+/* Composer: add .glass. */
 .composer {
-  margin: 0 10px max(14px, env(safe-area-inset-bottom));
+  margin: 0 10px 14px;
+  margin-bottom: max(14px, env(safe-area-inset-bottom));
   border-radius: var(--r-card);
   display: flex;
   align-items: flex-end;
   gap: 8px;
   padding: 8px;
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid var(--glass-line);
-  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
   flex-shrink: 0;
 }
 .composer textarea {
+  flex: 1;
+  min-width: 0;
   resize: none;
+  height: 44px;
   min-height: 44px;
   max-height: 140px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-input);
   padding: 11px 14px;
-  font-size: 15px;
+  font: 400 15px var(--font-body);
   line-height: 1.3;
+  color: var(--text);
   background: var(--surface);
+  outline: none;
 }
+.composer textarea:focus { border-color: var(--accent); }
 
-.send-button {
-  width: var(--tap);
-  height: var(--tap);
-  border-radius: var(--r-btn);
-  background: var(--accent);
-  color: var(--on-accent);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  font-size: 18px;
+
+/* ================================================================
+   7. Message trip sheet
+   ================================================================ */
+
+/* The selected message stays visible above the dimmed chat. */
+.trip-top {
+  position: relative;
+  min-height: 104px;   /* the design's height; a long message makes it taller */
+  flex: none;
+  padding-top: max(10px, env(safe-area-inset-top));
+  padding-right: 12px;
+  padding-bottom: 14px;
+  padding-left: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+.trip-top .bubble { max-height: 40vh; overflow: hidden; }
+.trip .sheet-panel { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+
+.trip-summary { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
+.trip-summary strong { color: var(--text); white-space: nowrap; }
+
+/* Timeline: a dot per step, joined by a line. */
+.timeline { margin-top: 14px; padding: 14px 16px; flex-shrink: 0; }
+.step { display: flex; gap: 12px; }
+.step-rail { display: flex; flex-direction: column; align-items: center; width: 16px; flex-shrink: 0; }
+.step-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--mint);
+  border: 2px solid var(--text);
   flex-shrink: 0;
-  padding: 0;
 }
+.step.last .step-dot { background: var(--accent); }
+.step-line { width: 3px; flex: 1; background: var(--accent); margin: 2px 0; }
+.step-body { flex: 1; min-width: 0; padding-bottom: 12px; }
+.step.last .step-body { padding-bottom: 0; }
+.step-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.step-time { font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+.step-note { font-size: 12px; color: var(--text-2); margin-top: 2px; }
 
-/* ---------- Legacy: toast ---------- */
-/* The toast uses the design .toast above; it only lacks the .glass class. */
+.wire-head { margin-top: 14px; align-items: center; flex-shrink: 0; }
+.wire-head .track.small > button { gap: 5px; padding: 0 11px; }
 
-#toast {
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid var(--glass-line);
-  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+/* The frame exactly as it went over Wi-Fi. Lines break only after a comma
+   (JSON) or a pipe (Pipe): each piece is a no-wrap .seg with <wbr> between. */
+.wire {
+  margin: 8px 0 0;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--json);
+  color: var(--code-text);
+  border-radius: var(--r-card);
+  padding: 12px 14px;
+  font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  flex-shrink: 0;
 }
+.wire.pipe { border-left-color: var(--pipe); }
+.seg { white-space: nowrap; }
+/* The message text moves to a new line as one piece, like the others, and
+   wraps inside only when it is longer than a whole line. */
+.seg.free { display: inline-block; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
+.c-key { color: var(--code-key); }
+.c-str { color: var(--code-str); }
+.c-sep { color: var(--code-sep); }
+.wire-caption { margin-top: 6px; }
