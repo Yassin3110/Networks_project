@@ -1,6 +1,6 @@
 // storage-stub.js
 // In-memory storage, used until M2's SQLite storage is connected.
-// core.js talks to storage ONLY through these five functions, so M2's module
+// core.js talks to storage ONLY through these functions, so M2's module
 // can replace this file without any change to the core:
 //
 //   saveMessage(msg)                 store a message for each of its recipients
@@ -8,6 +8,7 @@
 //   markDelivered(user, messageId)   the user's phone confirmed it got this message
 //   userExists(user)                 can we send to this user?
 //   getGroupMembers(groupId)         list of usernames in a group, or null
+//   createGroup(groupId, members)    make a new group (added for the group chat feature)
 //
 // Everything is lost when the server stops; that is the job of the real database.
 // Like a Java class with only static fields and methods.
@@ -19,11 +20,8 @@ const inboxes = new Map();
 // message id -> username of its sender. Used to spot a message sent twice.
 const savedIds = new Map();
 
-// Demo groups. M2's database replaces these with real groups.
-// To test groups from phones, log in with these names.
-const GROUPS = new Map([
-  ['team', ['alice', 'bob', 'carol', 'dave']],
-]);
+// group name -> array of member usernames.  (Java: Map<String, List<String>>)
+const groups = new Map();
 
 // Returns a user's inbox list, creating an empty one the first time.
 function getInbox(user) {
@@ -92,7 +90,12 @@ function userExists(user) {
 
 // Returns the usernames in a group, or null if there is no such group.
 function getGroupMembers(groupId) {
-  return GROUPS.get(groupId) || null;
+  return groups.get(groupId) || null;
 }
 
-module.exports = { saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers };
+// Stores a new group. core.js has already checked the name is free and the members exist.
+function createGroup(groupId, members) {
+  groups.set(groupId, members);
+}
+
+module.exports = { saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers, createGroup };

@@ -18,6 +18,7 @@ const os = require('os');
 const transportWs = require('./transport-ws');
 const transportPoll = require('./transport-poll');
 const stats = require('./stats');
+const core = require('./core');
 
 const PORT = 3000;
 const HOST = '0.0.0.0'; // 0.0.0.0 means "accept connections on every network card", not just localhost
@@ -115,6 +116,7 @@ function printAddresses() {
 // GET /stats: the current numbers as JSON.
 function sendStats(res) {
   const body = {
+    onlineUsers: core.countOnlineUsers(),
     wsClients: transportWs.countClients(),
     heldPolls: transportPoll.countHeldPolls(),
     totalMessages: stats.totalMessages(),

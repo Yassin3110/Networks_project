@@ -3,7 +3,8 @@
 //
 //   node tools/loadtest.js --mode ws|poll --clients 10 --messages 50
 //
-// Optional: --interval 50 (ms between two messages of one client)
+// Optional: --size 32 (characters of text in each message)
+//           --interval 50 (ms between two messages of one client; 0 = as fast as possible)
 //           --host localhost:3000 (use the laptop's IP to test over Wi-Fi)
 //
 // It opens N fake clients (WebSocket or HTTP long polling). Client i sends
@@ -27,7 +28,7 @@ const WAIT_AFTER_SENDING_MS = 10000; // how long to wait for late deliveries
 
 // Reads "--name value" pairs from the command line, with defaults.
 function readOptions() {
-  const options = { mode: 'ws', clients: 10, messages: 50, interval: 50, host: 'localhost:3000' };
+  const options = { mode: 'ws', clients: 10, messages: 50, size: 32, interval: 50, host: 'localhost:3000' };
   const args = process.argv.slice(2); // the first two are "node" and the script path
   for (let i = 0; i < args.length; i += 2) {
     const name = args[i].replace('--', '');
@@ -134,10 +135,15 @@ function connectPoll(name) {
 
 // ---------- Running the test ----------
 
+// Builds a message text of exactly --size characters: "msg 7 " padded with "x".
+function makeText(k) {
+  return ('msg ' + k + ' ').padEnd(options.size, 'x').slice(0, options.size);
+}
+
 // One client sends all its messages to one recipient, waiting --interval ms between them.
 async function sendAll(client, from, to) {
   for (let k = 0; k < options.messages; k++) {
-    const message = { type: 'send', id: from + '-' + k, from: from, to: to, text: 'load test ' + k, timestamp: Date.now() };
+    const message = { type: 'send', id: from + '-' + k, from: from, to: to, text: makeText(k), timestamp: Date.now() };
     sent.set(message.id, { from: from, to: to, sentAt: performance.now(), received: false });
     client.send(message);
     await sleep(options.interval);
@@ -176,7 +182,8 @@ function summarize(durationMs) {
 
 function printSummary(summary, csvFile) {
   const ms = (value) => value.toFixed(2) + ' ms';
-  console.log('Mode: ' + options.mode + ' | clients: ' + options.clients + ' | messages per client: ' + options.messages);
+  console.log('Mode: ' + options.mode + ' | clients: ' + options.clients + ' | messages per client: ' + options.messages +
+    ' | size: ' + options.size + ' chars | interval: ' + options.interval + ' ms');
   console.log('Sent: ' + expected + ' | delivered: ' + summary.delivered + ' | lost: ' + summary.lost + ' | errors: ' + errors);
   console.log('Latency  avg ' + ms(summary.avg) + ' | min ' + ms(summary.min) + ' | max ' + ms(summary.max) + ' | p95 ' + ms(summary.p95));
   console.log('Throughput: ' + summary.throughput.toFixed(1) + ' messages/s');
@@ -186,7 +193,8 @@ function printSummary(summary, csvFile) {
 // Writes one CSV row per delivered message, and adds one row to summary.csv.
 function writeCsv(summary) {
   fs.mkdirSync(RESULTS_DIR, { recursive: true }); // create the folder if missing
-  const name = 'loadtest-' + options.mode + '-' + options.clients + 'c-' + options.messages + 'm-' + runId + '.csv';
+  const name = 'loadtest-' + options.mode + '-' + options.clients + 'c-' + options.messages + 'm-' +
+    options.size + 's-' + options.interval + 'i-' + runId + '.csv';
   const lines = ['mode,clients,messageId,from,to,sentAtMs,latencyMs'];
   for (const r of results) {
     lines.push([options.mode, options.clients, r.id, r.from, r.to, r.sentAt.toFixed(2), r.latencyMs.toFixed(3)].join(','));
@@ -196,9 +204,10 @@ function writeCsv(summary) {
 
   const summaryFile = path.join(RESULTS_DIR, 'summary.csv');
   if (!fs.existsSync(summaryFile)) {
-    fs.writeFileSync(summaryFile, 'mode,clients,messagesPerClient,sent,delivered,lost,errors,avgMs,minMs,maxMs,p95Ms,throughputPerSec\n');
+    fs.writeFileSync(summaryFile, 'mode,clients,messagesPerClient,sizeChars,intervalMs,host,sent,delivered,lost,errors,avgMs,minMs,maxMs,p95Ms,throughputPerSec\n');
   }
-  const row = [options.mode, options.clients, options.messages, expected, summary.delivered, summary.lost, errors,
+  const row = [options.mode, options.clients, options.messages, options.size, options.interval, options.host,
+    expected, summary.delivered, summary.lost, errors,
     summary.avg.toFixed(3), summary.min.toFixed(3), summary.max.toFixed(3), summary.p95.toFixed(3), summary.throughput.toFixed(1)];
   fs.appendFileSync(summaryFile, row.join(',') + '\n');
   return csvFile;

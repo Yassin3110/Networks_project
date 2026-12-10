@@ -12,7 +12,9 @@ const core = require('./core');
 const json = require('../protocols/json');
 const pipe = require('../protocols/pipe');
 
-const HEARTBEAT_MS = 10000; // check every 10 seconds that each phone is still there
+// Check every 5 seconds that each phone is still there. A phone that misses
+// one ping is closed at the next check, so a dead phone is removed within 5-10 s.
+const HEARTBEAT_MS = 5000;
 
 // Called for every message from one client.
 // "client" holds this connection's info: { socket, address, username, send }.

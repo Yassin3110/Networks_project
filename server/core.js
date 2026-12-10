@@ -9,8 +9,8 @@
 // and returns true if it worked. In Java terms it is like a
 // Function<Message, Boolean> the transport hands us.
 //
-// The core never stores messages itself. It only calls the five storage
-// functions (saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers).
+// The core never stores messages itself. It only calls the storage functions
+// (saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers, createGroup).
 // Delivery rules (see docs/protocol.md):
 // - every message is saved BEFORE it is delivered, so nothing is lost;
 // - a message stays "not delivered" until the recipient's phone confirms it;
@@ -138,6 +138,11 @@ function unregisterUser(username, sendFunction) {
   }
 }
 
+// For the live stats: how many users are online, on WebSocket or polling.
+function countOnlineUsers() {
+  return onlineUsers.size;
+}
+
 // Pushes a message to a user if they are online. Returns true if it was sent.
 function deliverTo(username, message) {
   const sendFunction = onlineUsers.get(username);
@@ -172,6 +177,11 @@ function handleIncoming(message, reply) {
     return;
   }
 
+  if (message.type === 'create-group') {
+    handleCreateGroup(message, reply);
+    return;
+  }
+
   const problem = findSendProblem(message) || findRecipientProblem(message);
   if (problem !== null) {
     reply(makeError(message.id || null, message.from || null, problem));
@@ -189,9 +199,13 @@ function handleIncoming(message, reply) {
     text: message.text,
     timestamp: message.timestamp,
   };
+  saveAndDeliver(deliverMessage, reply);
+}
 
+// Saves a "deliver" message, pushes it to every online recipient, and acks the sender.
+function saveAndDeliver(message, reply) {
   // Save first, so the message survives even if delivery fails.
-  const saved = storage.saveMessage(deliverMessage);
+  const saved = storage.saveMessage(message);
   if (!saved.ok) {
     reply(makeError(message.id, message.from, saved.error));
     return;
@@ -205,7 +219,7 @@ function handleIncoming(message, reply) {
   // Push to every recipient who is online. Offline ones get it later from storage.
   let allDelivered = true;
   for (const recipient of saved.recipients) {
-    if (!deliverTo(recipient, deliverMessage)) {
+    if (!deliverTo(recipient, message)) {
       allDelivered = false;
     }
   }
@@ -217,12 +231,71 @@ function handleIncoming(message, reply) {
   reply(makeAck(message.id, message.from, allDelivered ? 'delivered' : 'queued'));
 }
 
+// ---------- Creating a group ----------
+
+// Reads the member list from "text" ("bob, carol") and adds the creator.
+// A Set removes names given twice. Returns an array of usernames.
+function parseMembers(message) {
+  const names = message.text.split(',').map((name) => name.trim()).filter(isNonEmptyString);
+  return Array.from(new Set([message.from].concat(names)));
+}
+
+// Checks a create-group message. Returns a description of the problem, or null.
+function findCreateGroupProblem(message) {
+  for (const field of ['id', 'from', 'group', 'text']) {
+    if (!isNonEmptyString(message[field])) {
+      return 'Missing or empty field: ' + field;
+    }
+  }
+  if (typeof message.timestamp !== 'number') {
+    return 'Missing field: timestamp';
+  }
+  if (storage.getGroupMembers(message.group) !== null) {
+    return 'Group already exists';
+  }
+  const members = parseMembers(message);
+  if (members.length < 2) {
+    return 'A group needs at least one other member';
+  }
+  for (const member of members) {
+    if (!storage.userExists(member)) {
+      return 'User does not exist: ' + member;
+    }
+  }
+  return null;
+}
+
+// Handles { type: "create-group", id, from, group: "<name>", text: "bob,carol" }.
+// The members go in "text", separated by commas, so this works in both the
+// JSON and the pipe format. Every member is then told through a normal group
+// message, so members who are offline right now still learn about the group.
+function handleCreateGroup(message, reply) {
+  const problem = findCreateGroupProblem(message);
+  if (problem !== null) {
+    reply(makeError(message.id || null, message.from || null, problem));
+    return;
+  }
+  const members = parseMembers(message);
+  storage.createGroup(message.group, members);
+  console.log('[core] group created:', message.group, '| members:', members.join(', '));
+
+  saveAndDeliver({
+    id: message.id,
+    type: 'deliver',
+    from: message.from,
+    group: message.group,
+    text: message.from + ' created the group with ' + members.join(', '),
+    timestamp: message.timestamp,
+  }, reply);
+}
+
 // "module.exports" lists what other files may use, like "public" in Java.
 module.exports = {
   handleIncoming,
   handleHello,
   registerUser,
   unregisterUser,
+  countOnlineUsers,
   fetchForPoll,
   parseMessage,
   makeError,
