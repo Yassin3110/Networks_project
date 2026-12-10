@@ -84,10 +84,35 @@
 
   // ---------- Conversations ----------
 
-  // Returns the conversation with this contact, creating an empty one if needed.
+  // ---------- Keys ----------
+  // A chat with a person is kept under their username ("ali"); a group under
+  // "group:" + its name ("group:Team 4"). Usernames cannot contain ":", so a
+  // group called "ali" never mixes with the chat with ali.
+  const GROUP_PREFIX = 'group:';
+
+  function groupKey(name) {
+    return GROUP_PREFIX + name;
+  }
+
+  function isGroupKey(key) {
+    return typeof key === 'string' && key.startsWith(GROUP_PREFIX);
+  }
+
+  // What to show for a chat: the person's name, or the group's name.
+  function titleOf(key) {
+    return isGroupKey(key) ? key.slice(GROUP_PREFIX.length) : key;
+  }
+
+  // The key of the chat a message from the server belongs to.
+  function keyOf(message) {
+    return message.group ? groupKey(message.group) : message.from;
+  }
+
+  // Returns the conversation with this contact or group, creating an empty one if needed.
   function ensureConversation(key) {
     if (conversations[key] === undefined) {
       conversations[key] = { key: key, unread: 0, messages: [] };
+      if (isGroupKey(key)) conversations[key].group = true;
       save();
     }
     return conversations[key];
@@ -124,14 +149,16 @@
     return idToKey[id] !== undefined;
   }
 
-  // Records a message I just sent. Its status starts as "sending".
-  function addOutgoing(id, to, text, timestamp, format) {
+  // Records a message I just sent to the chat with this key. Its status starts as "sending".
+  function addOutgoing(id, key, text, timestamp, format) {
     const message = {
-      id: id, from: null, to: to, text: text, timestamp: timestamp, mine: true, status: 'sending',
+      id: id, from: null, text: text, timestamp: timestamp, mine: true, status: 'sending',
       format: format, sentAt: timestamp,
     };
-    ensureConversation(to).messages.push(message);
-    idToKey[id] = to;
+    if (isGroupKey(key)) message.group = titleOf(key);
+    else message.to = key;
+    ensureConversation(key).messages.push(message);
+    idToKey[id] = key;
     save();
     return message;
   }
@@ -139,18 +166,21 @@
   // Records a message someone sent me. Returns false (and stores nothing) if
   // this id is already stored: a second safety net against duplicates,
   // on top of the one in net.js, which forgets its ids on a page reload.
-  function addIncoming(message, isOpen) {
+  // A group message goes to the group's chat, not to the sender's own chat.
+  // "extra" holds more fields to keep, such as { system: true } for "created the group".
+  function addIncoming(message, isOpen, extra) {
     if (hasMessage(message.id)) return false;
-    const key = message.from;
+    const key = keyOf(message);
     const conversation = ensureConversation(key);
-    conversation.messages.push({
+    conversation.messages.push(Object.assign({
       id: message.id,
       from: message.from,
       to: message.to,
+      group: message.group,
       text: message.text,
       timestamp: message.timestamp,
       mine: false,
-    });
+    }, extra || {}));
     if (!isOpen) {
       conversation.unread++;
     }
@@ -189,7 +219,20 @@
     return conversations[key].messages.find((m) => m.id === id) || null;
   }
 
+  // Remembers who made a group and who is in it (read from the "created the group" message).
+  function setGroupInfo(key, createdBy, members) {
+    const conversation = ensureConversation(key);
+    conversation.createdBy = createdBy;
+    conversation.members = members;
+    save();
+  }
+
   window.ChatStore = {
+    setGroupInfo,
+    groupKey,
+    isGroupKey,
+    titleOf,
+    keyOf,
     load,
     loadMemory,
     ensureConversation,

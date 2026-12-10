@@ -216,7 +216,17 @@
             <span class="meta-text nowrap"><span id="picked-count">0</span> picked</span>
           </div>
           <div id="people-pick" class="card list"></div>
+          <!-- Without presence the app does not know who is on the network, so people are added by username. -->
+          <div id="add-person" hidden>
+            <label for="add-person-name" class="field-label">Add by username</label>
+            <div class="add-person-row">
+              <input id="add-person-name" class="field on-sheet" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done">
+              <button type="button" id="add-person-button" class="tinted press btn-add">Add</button>
+            </div>
+            <p id="add-person-error" class="form-error field-error" hidden></p>
+          </div>
           <p class="sheet-note">The group lives on the laptop's server. Anyone offline gets every message as soon as their phone reconnects.</p>
+          <p id="group-error" class="form-error" role="alert" hidden></p>
           <button type="button" id="create-group" class="tinted press btn-main sheet-cta">Pick at least one person</button>
         </div>
       </form>

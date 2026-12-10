@@ -65,6 +65,12 @@
   let openChat = null;        // key of the conversation on screen, or null
   let filter = 'all';         // chat list chips: "all", "people" or "groups"
   let groupPicks = new Set(); // people ticked in "New group" (Java: HashSet<String>)
+  let addedPeople = [];       // people typed into "Add by username" (live mode, no presence)
+  // create-group requests waiting for the server's answer: id -> { name, members }.
+  // The server never sends the "created the group" message back to its creator,
+  // so the creator's phone makes the group itself when the ack comes. (Java: HashMap)
+  const pendingGroups = new Map();
+  let creatingId = null;      // the create-group request the New group sheet is waiting for
   let tipDismissed = false;   // demo mode remembers "Got it" only until a reload
   let toastTimer = null;
 
@@ -178,9 +184,17 @@
   }
 
   // Everyone the app knows on this network (online or not), not counting me.
+  // Who "New group" offers. With presence (demo only for now): everyone on the
+  // network. Without it: the people I already chat with, plus anyone added by username.
   function knownPeople() {
-    if (!FEATURES.presence || !DEMO) return [];
-    return DEMO.people.filter((p) => p.name !== DEMO.me);
+    if (FEATURES.presence && DEMO) return DEMO.people.filter((p) => p.name !== DEMO.me);
+    const names = ChatStore.listConversations()
+      .filter((c) => !c.group && c.key !== me)
+      .map((c) => c.key);
+    for (const name of addedPeople) {
+      if (!names.includes(name)) names.push(name);
+    }
+    return names.map((name) => ({ name: name }));
   }
 
   // ---------- Theme switch ----------
@@ -579,7 +593,7 @@
     if (filter === 'people' && conversation.group) return false;
     if (filter === 'groups' && !conversation.group) return false;
     if (query === '') return true;
-    if (conversation.key.toLowerCase().includes(query)) return true;
+    if (ChatStore.titleOf(conversation.key).toLowerCase().includes(query)) return true;
     return conversation.messages.some((m) => m.text.toLowerCase().includes(query));
   }
 
@@ -647,14 +661,14 @@
     row.type = 'button';
 
     const avatar = make('span', conversation.group ? 'avatar group' : 'avatar');
-    fillAvatar(avatar, conversation.key, conversation.createdBy);
+    fillAvatar(avatar, ChatStore.titleOf(conversation.key), conversation.createdBy);
     if (FEATURES.presence && !conversation.group && !isOnline(conversation.key)) {
       avatar.classList.add('away');
     }
     row.append(avatar);
 
     const main = make('span', 'list-row-main');
-    main.append(make('span', 'list-row-name', conversation.key));
+    main.append(make('span', 'list-row-name', ChatStore.titleOf(conversation.key)));
     const last = conversation.messages[conversation.messages.length - 1];
     const preview = make('span', 'list-row-preview');
     if (last === undefined) {
@@ -663,7 +677,9 @@
       // A chat with one person: my last message shows its ticks, or "Not sent".
       // A group: every message starts with who wrote it, "You:" for mine.
       let text = last.text.replace(/`/g, ''); // code marks only matter inside the chat
-      if (conversation.group) {
+      if (last.system) {
+        text = groupNote(conversation); // "ali created the group and added you, ..."
+      } else if (conversation.group) {
         text = (last.mine ? 'You' : last.from) + ': ' + text;
       } else if (last.mine && last.status === 'failed') {
         preview.append(make('span', 'preview-failed', 'Not sent'));
@@ -788,8 +804,13 @@
   function openNewChat(mode) {
     newChatName.value = '';
     $('group-name').value = '';
+    $('add-person-name').value = '';
     groupPicks = new Set();
+    addedPeople = [];
+    creatingId = null; // a request still in flight is handled by handleAck, but no longer opens the chat
     showError(newChatError, null);
+    showError($('group-error'), null);
+    showError($('add-person-error'), null);
     setSheetMode(mode);
     newChatSheet.hidden = false;
     hideMessageBanner();
@@ -840,12 +861,14 @@
       row.setAttribute('role', 'checkbox');
       row.setAttribute('aria-checked', picked ? 'true' : 'false');
 
-      const avatar = make('span', here ? 'avatar pick' : 'avatar pick away');
+      const avatar = make('span', here || !FEATURES.presence ? 'avatar pick' : 'avatar pick away');
       fillAvatar(avatar, person.name);
       const main = make('span', 'pick-main');
       main.append(make('span', 'pick-name', person.name));
-      main.append(make('span', here ? 'pick-status' : 'pick-status away',
-        here ? 'Online now' : (person.offlineNote || 'Offline')));
+      if (FEATURES.presence) { // without presence, the app cannot say who is online
+        main.append(make('span', here ? 'pick-status' : 'pick-status away',
+          here ? 'Online now' : (person.offlineNote || 'Offline')));
+      }
       const check = make('span', 'check');
       check.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>';
       row.append(avatar, main, check);
@@ -860,21 +883,65 @@
     // The group size counts you as well.
     const count = groupPicks.size;
     $('picked-count').textContent = String(count);
+    $('add-person').hidden = FEATURES.presence;
     const button = $('create-group');
+    if (creatingId !== null) {
+      button.textContent = 'Creating group';
+      button.disabled = true;
+      return;
+    }
     button.textContent = count === 0 ? 'Pick at least one person' : 'Create group of ' + (count + 1);
     button.disabled = count === 0;
   }
 
-  // Creating a group needs the server (FEATURES.groups); until then this only
-  // runs in demo mode, where the group lives in memory.
+  // "Add by username": checks the name like the login does, then ticks it.
+  function addPerson() {
+    const name = $('add-person-name').value.trim();
+    let problem = checkName(name);
+    if (problem === null && name === me) problem = 'That is you';
+    showError($('add-person-error'), problem);
+    if (problem !== null) return;
+    if (!addedPeople.includes(name)) addedPeople.push(name);
+    groupPicks.add(name);
+    $('add-person-name').value = '';
+    renderPeoplePick();
+  }
+  $('add-person-button').addEventListener('click', addPerson);
+  $('add-person-name').addEventListener('input', () => showError($('add-person-error'), null));
+  $('add-person-name').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault(); // Enter adds the name instead of sending the form
+      addPerson();
+    }
+  });
+
+  // Demo mode makes the group in memory. Live, the server makes it: the request
+  // waits in net.js's outbox like a message, and the group opens when the server
+  // acks (handleAck) or the sheet shows why it refused (handleError).
   $('create-group').addEventListener('click', () => {
     const name = $('group-name').value.trim() || 'New group';
-    const conversation = ChatStore.ensureConversation(name);
-    conversation.group = true;
-    conversation.members = [me].concat(Array.from(groupPicks));
-    conversation.createdBy = me;
-    openConversation(name, true);
+    const members = [me].concat(Array.from(groupPicks));
+    showError($('group-error'), null);
+    if (DEMO) {
+      openNewGroup(name, me, members, Clock.now(), 'amr-demo-group-' + Clock.now());
+      return;
+    }
+    creatingId = Net.createGroup(name, Array.from(groupPicks));
+    pendingGroups.set(creatingId, { name: name, members: members, at: Date.now() });
+    renderPeoplePick();
   });
+
+  // Stores a group this phone created (with its "created the group" note) and
+  // opens it, if the New group sheet is still waiting for it.
+  function openNewGroup(name, creator, members, timestamp, id) {
+    const key = ChatStore.groupKey(name);
+    ChatStore.setGroupInfo(key, creator, members);
+    ChatStore.addIncoming({
+      id: id, from: creator, group: name, timestamp: timestamp,
+      text: creator + ' created the group with ' + members.join(', '),
+    }, true, { system: true });
+    openConversation(key, true);
+  }
 
   // ---------- Me sheet ----------
 
@@ -946,14 +1013,17 @@
   }
 
   // A message in a chat that is not on screen: tap the banner to open that chat.
-  function showMessageBanner(key, message) {
+  // A group message says who wrote it: "yassin: pull before 10".
+  function showMessageBanner(key, message, previewText) {
     const body = make('button', 'banner-body press');
     body.type = 'button';
     const avatar = make('span', 'avatar pick');
-    fillAvatar(avatar, key);
+    const title = ChatStore.titleOf(key);
+    fillAvatar(avatar, title);
+    let preview = previewText || message.text.replace(/`/g, '');
+    if (!previewText && ChatStore.isGroupKey(key)) preview = message.from + ': ' + preview;
     const text = make('span', 'banner-text');
-    text.append(make('strong', null, key), make('br'),
-      make('span', 'preview', message.text.replace(/`/g, '')));
+    text.append(make('strong', null, title), make('br'), make('span', 'preview', preview));
     body.append(avatar, text, make('span', 'banner-reply', 'Reply'));
     body.addEventListener('click', () => {
       $('top-banner').hidden = true;
@@ -975,7 +1045,7 @@
     ChatStore.markRead(key);
     closeSheets();
     renderChatHeader(conversation);
-    composerText.placeholder = 'Message ' + shortName(key);
+    composerText.placeholder = 'Message ' + shortName(ChatStore.titleOf(key));
     showScreen('chat');
     $('conn-banner').dataset.kind = '';
     renderConnBanner();
@@ -986,16 +1056,16 @@
     const group = conversation.group === true;
     const avatar = $('chat-avatar');
     avatar.className = 'avatar md' + (group ? ' group' : '');
-    fillAvatar(avatar, conversation.key, conversation.createdBy);
+    fillAvatar(avatar, ChatStore.titleOf(conversation.key), conversation.createdBy);
     // While this phone is offline, who else is online is unknown.
     const online = !group && connection === 'online' && isOnline(conversation.key);
     if (FEATURES.presence && !group && !online) avatar.classList.add('away');
     if (online) avatar.append(make('span', 'presence'));
 
-    $('chat-title').textContent = conversation.key;
+    $('chat-title').textContent = ChatStore.titleOf(conversation.key);
     const sub = $('chat-sub');
     sub.replaceChildren();
-    if (group) {
+    if (group && conversation.members) {
       const others = conversation.members.filter((name) => name !== me);
       sub.append(make('span', null, Util.listNames(['you'].concat(others))));
       if (FEATURES.presence) {
@@ -1041,8 +1111,23 @@
     const lastMine = mineOnly.length > 0 ? mineOnly[mineOnly.length - 1] : null;
     const firstNew = catchUp !== null && !inReplay() ? catchUp.first[openChat] : undefined;
 
-    for (const message of conversation.messages) {
+    conversation.messages.forEach((message, index) => {
       const day = Util.dayLabel(message.timestamp);
+      // "created the group": a centred note, never a bubble. As the first message
+      // it goes in the day label, as on the board; anywhere else on its own line.
+      if (message.system) {
+        if (index === 0 && conversation.createdBy) {
+          messageList.append(makeDayLabel(day, conversation, true));
+        } else {
+          if (day !== lastDay) messageList.append(makeDayLabel(day, conversation, false));
+          const note = make('li', 'day-block');
+          note.append(make('span', 'system-note', groupNote(conversation)));
+          messageList.append(note);
+        }
+        lastDay = day;
+        last = null;
+        return; // like "continue" in a Java for-each loop
+      }
       if (day !== lastDay) {
         messageList.append(makeDayLabel(day, conversation, lastDay === null));
         lastDay = day;
@@ -1060,10 +1145,10 @@
         item.classList.add('pause');
       }
       messageList.append(item);
-      const noted = message.mine && appendNotes(message, message === lastMine && !group);
+      const noted = message.mine && appendNotes(message, message === lastMine);
       if (message.mine && message.status !== 'failed') tipTarget = noted ? null : item;
       last = message;
-    }
+    });
 
     renderConnBanner(); // "2 messages will send" follows the messages
 
@@ -1101,12 +1186,13 @@
     if (message.waitingNote) {
       messageList.append(make('li', 'bubble-note', message.waitingNote));
     } else if (newest && message.queued && message.status === 'sent') {
-      messageList.append(make('li', 'bubble-note',
-        message.to + ' was offline when you sent this. The server delivers it when their phone connects.'));
+      messageList.append(make('li', 'bubble-note', message.group
+        ? 'Someone in the group was offline when you sent this. The server delivers it when their phone connects.'
+        : message.to + ' was offline when you sent this. The server delivers it when their phone connects.'));
     } else {
       return false;
     }
-    if (newest) messageList.append(makeTickLegend());
+    if (newest && !message.group) messageList.append(makeTickLegend()); // a group shows no tick key, as on the board
     return true;
   }
 
@@ -1131,11 +1217,27 @@
     let match = /^Missing or empty field: (\w+)/.exec(text) || /^Missing field: (\w+)/.exec(text);
     if (match) return 'The server turned it down: the "' + match[1] + '" field was missing.';
     if (/^Unsupported type/.test(text)) return 'The server does not accept this kind of message.';
+    if (text === 'Give exactly one of "to" or "group"') {
+      return 'The server turned it down: a message needs one person or one group to go to.';
+    }
+    if (text === 'Recipient does not exist') return 'Nobody with this name has joined.';
+    if (text === 'Group does not exist') return 'This group is not on the server any more.';
+    if (text === 'You are not a member of this group') return 'You are not in this group.';
     if (text === 'id already used by another user') {
       return 'The server already has a message with this id from someone else, so it refused this one.';
     }
     if (text.startsWith('The ') || text.startsWith('Nobody ')) return text; // already in words
     return 'The server said: ' + text;
+  }
+
+  // "ali created the group and added you, yassin and sara" (the board's words),
+  // built from the member list the server sent in its "created the group" message.
+  function groupNote(conversation) {
+    const creator = conversation.createdBy === me ? 'You' : conversation.createdBy;
+    const added = (conversation.members || [])
+      .filter((name) => name !== conversation.createdBy)
+      .map((name) => (name === me ? 'you' : name));
+    return creator + ' created the group and added ' + Util.listNames(added);
   }
 
   // "Today" (or a date). In a group, the first day also says who made the group.
@@ -1144,13 +1246,22 @@
       return make('li', 'day-pill', day);
     }
     const block = make('li', 'day-block');
-    const creator = conversation.createdBy === me ? 'You' : conversation.createdBy;
-    const added = conversation.members
-      .filter((name) => name !== conversation.createdBy)
-      .map((name) => (name === me ? 'you' : name));
-    block.append(make('span', 'day-chip', day), make('br'),
-      make('span', 'system-note', creator + ' created the group and added ' + Util.listNames(added)));
+    block.append(make('span', 'day-chip', day), make('br'), make('span', 'system-note', groupNote(conversation)));
     return block;
+  }
+
+  // The server tells every member about a new group with a normal group message:
+  // "ali created the group with ali, amr, yassin". Returns the member list, or null
+  // if this is not that message. Only the first message of a group we know nothing
+  // about counts, so a member cannot rewrite the list by typing the same words.
+  function readCreation(message) {
+    if (!message.group) return null;
+    const known = ChatStore.listConversations().find((c) => c.key === ChatStore.keyOf(message));
+    if (known && (known.createdBy || known.messages.length > 0)) return null;
+    const prefix = message.from + ' created the group with ';
+    if (!message.text.startsWith(prefix)) return null;
+    const members = message.text.slice(prefix.length).split(',').map((name) => name.trim()).filter((name) => name !== '');
+    return members.includes(message.from) ? members : null;
   }
 
   // Puts the message text in an element. Text between backticks is shown as
@@ -1284,7 +1395,10 @@
   // net.js does not tell us the timestamp it used, so the one here can be
   // 1 ms off; the shape and the byte count are the same.
   function frameOf(message) {
-    return { type: 'send', id: message.id, from: me, to: message.to, timestamp: message.timestamp, text: message.text };
+    return {
+      type: 'send', id: message.id, from: me, to: message.to, group: message.group,
+      timestamp: message.timestamp, text: message.text,
+    };
   }
 
   function encoded(message, fmt) {
@@ -1466,18 +1580,22 @@
 
   // ---------- Sending ----------
 
-  function sendText(to, text) {
+  // key is a username, or "group:<name>" for a group chat.
+  function sendText(key, text) {
     const now = Clock.now();
     if (DEMO) {
       // Demo mode has no server: the message is "stored" and delivered right away.
       const id = 'amr-demo-' + now + '-' + Math.random().toString(36).slice(2, 6);
-      ChatStore.addOutgoing(id, to, text, now, format);
+      ChatStore.addOutgoing(id, key, text, now, format);
       ChatStore.updateStatus(id, 'delivered', null, { ackedAt: now + DEMO.rttMs });
     } else {
-      const id = Net.send(to, text); // net.js queues it and resends every 5 s until the server acks
-      ChatStore.addOutgoing(id, to, text, now, format);
+      // net.js queues it and resends every 5 s until the server acks.
+      const id = ChatStore.isGroupKey(key)
+        ? Net.send(null, text, ChatStore.titleOf(key))
+        : Net.send(key, text);
+      ChatStore.addOutgoing(id, key, text, now, format);
     }
-    if (openChat === to) {
+    if (openChat === key) {
       renderMessages();
     }
   }
@@ -1486,7 +1604,7 @@
   // because net.js gives every send a fresh id.
   function resend(message) {
     ChatStore.removeMessage(message.id);
-    sendText(message.to, message.text);
+    sendText(message.group ? ChatStore.groupKey(message.group) : message.to, message.text);
   }
 
   composer.addEventListener('submit', (event) => {
@@ -1519,9 +1637,12 @@
   // ---------- Messages from the network ----------
 
   // net.js calls this for every ack, error and deliver it receives.
-  function handleNetMessage(message) {
+  // info.tries: how many times net.js sent the message this ack or error answers.
+  function handleNetMessage(message, info) {
     if (message.type === 'deliver') {
       handleDeliver(message);
+    } else if (pendingGroups.has(message.id)) {
+      handleGroupAnswer(message, info || { tries: 0 });
     } else if (message.type === 'ack') {
       handleAck(message);
     } else if (message.type === 'error') {
@@ -1529,11 +1650,17 @@
     }
   }
 
+  // A group message belongs to the group's chat, not to the sender's own chat.
   function handleDeliver(message) {
-    const key = message.from;
+    const key = ChatStore.keyOf(message);
     const isOpen = openChat === key && document.visibilityState === 'visible';
-    if (!ChatStore.addIncoming(message, isOpen)) {
+    const members = readCreation(message);
+    if (ChatStore.hasMessage(message.id)) {
       return; // already have it (replayed after a reconnect)
+    }
+    if (members !== null) ChatStore.setGroupInfo(key, message.from, members);
+    if (!ChatStore.addIncoming(message, isOpen, members !== null ? { system: true } : null)) {
+      return;
     }
     // Replayed by the server after a reconnect: arrives just after the hello and
     // was sent before it. A message sent after we connected is new, not replayed.
@@ -1542,7 +1669,8 @@
       if (catchUp.first[key] === undefined) catchUp.first[key] = message.id;
     } else if (openChat !== key && screens.login.hidden && !sheetOpen()) {
       // Not over a sheet: a sheet is modal, and the unread badge still counts it.
-      showMessageBanner(key, message);
+      const conversation = ChatStore.ensureConversation(key);
+      showMessageBanner(key, message, members !== null ? groupNote(conversation) : null);
     }
     if (openChat === key) {
       renderMessages(true); // keeps the user's place if they scrolled up to read older messages
@@ -1605,6 +1733,45 @@
     if (!screens.list.hidden) renderList();
   }
 
+  // The server's answer to our create-group: an ack ("delivered" or "queued":
+  // whether every member's phone got the news yet) or an error.
+  // "Group already exists" after a resend means our first copy made the group and
+  // only its ack was lost (the server checks the name before the duplicate id).
+  function handleGroupAnswer(answer, info) {
+    const request = pendingGroups.get(answer.id);
+    pendingGroups.delete(answer.id);
+    const waiting = creatingId === answer.id;
+    if (waiting) creatingId = null;
+    const ours = answer.type === 'ack' || (answer.text === 'Group already exists' && info.tries > 1);
+    if (ours) {
+      const key = ChatStore.groupKey(request.name);
+      ChatStore.setGroupInfo(key, me, request.members);
+      ChatStore.addIncoming({
+        id: answer.id, from: me, group: request.name, timestamp: request.at,
+        text: me + ' created the group with ' + request.members.join(', '),
+      }, true, { system: true }); // my own news: never unread
+      if (waiting && !newChatSheet.hidden) openConversation(key, true);
+      else if (!screens.list.hidden) renderList();
+      return;
+    }
+    const reason = groupReasonInWords(answer.text, request.name);
+    if (waiting && !newChatSheet.hidden) {
+      showError($('group-error'), reason);
+      renderPeoplePick();
+    } else {
+      showToast(reason);
+    }
+  }
+
+  // The server's create-group errors (server/core.js), in plain words.
+  function groupReasonInWords(text, name) {
+    if (text === 'Group already exists') return 'A group called "' + name + '" already exists. Pick another name.';
+    const match = /^User does not exist: (.+)$/.exec(text || '');
+    if (match) return 'Nobody called "' + match[1] + '" has joined.';
+    if (text === 'A group needs at least one other member') return 'Pick at least one person.';
+    return reasonInWords(text);
+  }
+
   function handleError(error) {
     const message = error.id ? ChatStore.findMessage(error.id) : null;
     if (message !== null && message.mine && message.status !== 'delivered') {
@@ -1658,7 +1825,7 @@
       openConversation('yassin', true);
       if (screen === 'trip') openTrip('amr-1765309387120-14');
     } else if (screen === 'group') {
-      openConversation('Team 4 (CSEN503)', true);
+      openConversation('group:Team 4 (CSEN503)', true);
     } else if (screen === 'newgroup') {
       openNewChat('group');
       $('group-name').value = DEMO.newGroup.name;

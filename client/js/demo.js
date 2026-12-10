@@ -30,16 +30,22 @@
 
   // Shortcuts to build messages, like small factory methods in Java.
   let counter = 0;
+  // "to" is a username, or "group:<name>" for a group message (which then has "group" instead).
+  function addressed(message, to) {
+    if (to.startsWith('group:')) message.group = to.slice(6);
+    else message.to = to;
+    return message;
+  }
   function theirs(from, to, time, text) {
     counter++;
-    return { id: from + '-demo-' + counter, from: from, to: to, text: text, timestamp: time, mine: false };
+    return addressed({ id: from + '-demo-' + counter, from: from, text: text, timestamp: time, mine: false }, to);
   }
   function mine(to, time, text, status, extra) {
     counter++;
-    const message = {
-      id: 'amr-demo-' + counter, from: 'amr', to: to, text: text, timestamp: time,
+    const message = addressed({
+      id: 'amr-demo-' + counter, from: 'amr', text: text, timestamp: time,
       mine: true, status: status, format: 'json', sentAt: time,
-    };
+    }, to);
     return Object.assign(message, extra || {});
   }
 
@@ -88,19 +94,19 @@
           }),
         ],
       },
-      'Team 4 (CSEN503)': {
-        key: 'Team 4 (CSEN503)', group: true, unread: 1,
+      'group:Team 4 (CSEN503)': {
+        key: 'group:Team 4 (CSEN503)', group: true, unread: 1,
         members: ['amr', 'ali', 'yassin', 'sara'],
         createdBy: 'ali',
         messages: [
-          theirs('ali', 'Team 4 (CSEN503)', at(21, 28), 'demo slot is Sunday 11:15, room C7.301. be there 10:45'),
-          theirs('yassin', 'Team 4 (CSEN503)', at(21, 29), "who's bringing the laptop? the server has to run on it"),
-          mine('Team 4 (CSEN503)', at(21, 30), "I'll bring mine, and a phone hotspot in case the uni Wi-Fi blocks us", 'delivered', {
+          theirs('ali', 'group:Team 4 (CSEN503)', at(21, 28), 'demo slot is Sunday 11:15, room C7.301. be there 10:45'),
+          theirs('yassin', 'group:Team 4 (CSEN503)', at(21, 29), "who's bringing the laptop? the server has to run on it"),
+          mine('group:Team 4 (CSEN503)', at(21, 30), "I'll bring mine, and a phone hotspot in case the uni Wi-Fi blocks us", 'delivered', {
             deliveredTo: 2,
             memberCount: 3,
             waitingNote: "sara is offline. She'll get it when her phone reconnects.",
           }),
-          theirs('ali', 'Team 4 (CSEN503)', at(21, 30, 40), "perfect. I'll print the PDF"),
+          theirs('ali', 'group:Team 4 (CSEN503)', at(21, 30, 40), "perfect. I'll print the PDF"),
         ],
       },
       ali: {
@@ -165,7 +171,7 @@
       loading: { conversations: {}, loading: true },
       taken: { login: true, taken: { name: 'amr', suggestions: ['amr2', 'amr.k'] } },
       banner: {
-        chat: 'Team 4 (CSEN503)',
+        chat: 'group:Team 4 (CSEN503)',
         banner: { from: 'yassin', text: 'pull before 10, I changed core.js' },
       },
     },

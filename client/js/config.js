@@ -6,14 +6,14 @@
 // Like a Java class with public static final booleans, except that demo.js may
 // switch them all on for /?demo=1, so the screens can be compared with the design.
 //
-//   groups       group chats and "New group"          (needs core.js to route groups)
+//   groups       group chats and "New group"          (on: core.js routes groups and create-group)
 //   accounts     password, Create account             (needs the db/ layer in the server)
 //   presence     who is online right now              (needs presence messages)
 //   tripDetails  "basic": only what this phone measures (sent, server ack)
 //                "full":  every step, with the server's own times
 
 window.FEATURES = {
-  groups: false,
+  groups: true,
   accounts: false,
   presence: false,
   tripDetails: 'basic',

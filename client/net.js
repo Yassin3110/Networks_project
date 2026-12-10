@@ -24,9 +24,33 @@
     openSocket();
   }
 
-  function send(to, text) {
-    const message = { type: 'send', id: makeId(), from: username, to: to, timestamp: Date.now(), text: text };
-    outbox.set(message.id, { message: message, sentAt: 0 });
+  // send("ali", "hi") sends to one person; send(null, "hi", "Team 4") sends to a
+  // group instead (the message then has "group" and no "to").
+  function send(to, text, group) {
+    const message = { type: 'send', id: makeId(), from: username };
+    if (group) {
+      message.group = group;
+    } else {
+      message.to = to;
+    }
+    message.timestamp = Date.now();
+    message.text = text;
+    return queue(message);
+  }
+
+  // Asks the server to make a group: { type: "create-group", id, from, group,
+  // text: "ali,nour", timestamp }. Same outbox as send(): resent until the
+  // server acks it (or answers with an error such as "Group already exists").
+  function createGroup(name, members) {
+    return queue({
+      type: 'create-group', id: makeId(), from: username, group: name,
+      text: members.join(','), timestamp: Date.now(),
+    });
+  }
+
+  // Puts a message in the outbox and sends it now if connected. Returns its id.
+  function queue(message) {
+    outbox.set(message.id, { message: message, sentAt: 0, tries: 0 });
     transmit(message.id);
     return message.id;
   }
@@ -77,9 +101,12 @@
     const message = protocol().decode(event.data);
     if (message === null) return;
 
+    // The second argument says how many times we sent it: more than 1 means a
+    // resend, so an earlier copy may already have reached the server.
     if (message.type === 'ack' || message.type === 'error') {
+      const entry = outbox.get(message.id);
       outbox.delete(message.id);
-      messageListener(message);
+      messageListener(message, { tries: entry ? entry.tries : 0 });
       return;
     }
     if (message.type === 'deliver') {
@@ -111,6 +138,7 @@
     if (entry === undefined || socket === null || socket.readyState !== WebSocket.OPEN) return;
     socket.send(protocol().encode(entry.message));
     entry.sentAt = Date.now();
+    entry.tries++;
   }
 
   function resendStale() {
@@ -142,5 +170,5 @@
     }
   });
 
-  window.Net = { connect, send, onMessage, onStatus, setProtocol };
+  window.Net = { connect, send, createGroup, onMessage, onStatus, setProtocol };
 })();

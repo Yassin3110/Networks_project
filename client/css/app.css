@@ -790,6 +790,13 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 .sheet-note { margin: 12px 4px 18px; font-size: 12px; line-height: 1.5; color: var(--text-2); }
 
+/* "Add by username" (live mode, no presence): field and button on one line. */
+#people-pick:empty { display: none; }
+.add-person-row { display: flex; gap: 8px; }
+.add-person-row .field { flex: 1; min-width: 0; }
+.btn-add { height: 46px; padding: 0 18px; border-radius: var(--r-btn); font: 600 15px var(--font-body); color: var(--on-accent); }
+#group-error { margin: 0 4px 12px; }
+
 /* Me sheet */
 .me-line { margin: 14px 0 0; font-size: 15px; color: var(--text-2); }
 .me-line strong { color: var(--text); }
