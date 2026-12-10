@@ -16,6 +16,9 @@
 //
 // All clients live in this one program, so sender and receiver use the same
 // clock and the measured times are exact.
+//
+// The server only accepts registered users, so each fake client first creates
+// an account (POST /send, type "register") and then logs in with its password.
 
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +26,7 @@ const WebSocket = require('ws');
 
 const RESULTS_DIR = path.join(__dirname, 'results');
 const WAIT_AFTER_SENDING_MS = 10000; // how long to wait for late deliveries
+const PASSWORD = 'loadtest123';      // every fake client uses this password
 
 // ---------- Options ----------
 
@@ -68,6 +72,24 @@ function recordDelivery(message) {
   results.push({ id: message.id, from: entry.from, to: entry.to, sentAt: entry.sentAt, latencyMs: latencyMs });
 }
 
+// ---------- Accounts ----------
+
+// Sends one JSON message with POST /send and returns the server's reply.
+// "query" is added to the URL (used for the login token).
+async function postMessage(message, query) {
+  const url = 'http://' + options.host + '/send' + (query || '');
+  const response = await fetch(url, { method: 'POST', body: JSON.stringify(message) });
+  return response.json();
+}
+
+// Creates the account of one fake client. Throws if the server refuses.
+async function registerAccount(name) {
+  const reply = await postMessage({ type: 'register', id: name + '-reg', from: name, text: PASSWORD });
+  if (reply.type !== 'ack') {
+    throw new Error('could not register ' + name + ': ' + reply.text);
+  }
+}
+
 // ---------- WebSocket client ----------
 
 // Connects, says hello, and resolves once the server acked the hello.
@@ -80,7 +102,7 @@ function connectWs(name) {
       close: () => socket.close(),
     };
     socket.on('error', reject);
-    socket.on('open', () => socket.send(JSON.stringify({ type: 'hello', from: name })));
+    socket.on('open', () => socket.send(JSON.stringify({ type: 'hello', from: name, text: PASSWORD })));
     socket.on('message', (data) => {
       const message = JSON.parse(data.toString());
       if (message.type === 'ack' && message.text === 'hello ' + name) {
@@ -99,16 +121,23 @@ function connectWs(name) {
 // ---------- HTTP long polling client ----------
 
 // Starts a poll loop for this user and returns an object with send(message) and close().
-function connectPoll(name) {
+// Logs in first to get a token, which every poll and send must carry.
+async function connectPoll(name) {
   const base = 'http://' + options.host;
   let running = true;
   let lastId = '';
+  const login = await postMessage({ type: 'hello', id: name + '-login', from: name, text: PASSWORD });
+  if (login.type !== 'ack') {
+    throw new Error('could not log in ' + name + ': ' + login.text);
+  }
+  const tokenQuery = '?token=' + encodeURIComponent(login.token);
 
   // Asks for new messages forever; each request may be held up to 25 seconds.
   async function pollLoop() {
     while (running) {
       try {
-        const url = base + '/poll?user=' + encodeURIComponent(name) + '&after=' + encodeURIComponent(lastId);
+        const url = base + '/poll?user=' + encodeURIComponent(name) + '&after=' + encodeURIComponent(lastId) +
+          '&token=' + encodeURIComponent(login.token);
         const messages = await (await fetch(url)).json();
         for (const message of messages) {
           recordDelivery(message);
@@ -123,8 +152,7 @@ function connectPoll(name) {
 
   return {
     send: async (message) => {
-      const response = await fetch(base + '/send', { method: 'POST', body: JSON.stringify(message) });
-      const reply = await response.json();
+      const reply = await postMessage(message, tokenQuery);
       if (reply.type === 'error') {
         errors = errors + 1;
       }
@@ -217,6 +245,9 @@ async function main() {
   const names = [];
   for (let i = 0; i < options.clients; i++) {
     names.push(runId + '-c' + i);
+  }
+  for (const name of names) {
+    await registerAccount(name); // one at a time: password hashing is slow on purpose
   }
   const connect = options.mode === 'ws' ? connectWs : connectPoll;
   const clients = await Promise.all(names.map((name) => connect(name)));

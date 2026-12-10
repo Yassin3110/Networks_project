@@ -21,6 +21,10 @@ function getDb() {
     if (db === null) {
         db = new Database(DB_PATH);
         db.pragma('foreign_keys = ON');
+        // WAL = new writes are appended to a log file instead of rewriting the database,
+        // so a save takes ~0.3 ms instead of ~15 ms. Data still survives a server restart.
+        db.pragma('journal_mode = WAL');
+        db.pragma('synchronous = NORMAL');
         db.exec(fs.readFileSync(SCHEMA_PATH, 'utf8'));   // safe: IF NOT EXISTS
         migrate(db);
     }

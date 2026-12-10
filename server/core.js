@@ -10,15 +10,16 @@
 // Function<Message, Boolean> the transport hands us.
 //
 // The core never stores messages itself. It only calls the storage functions
-// (saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers, createGroup).
+// (saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers, createGroup,
+// register, login, getHistory) from M2's database layer, so everything survives a restart.
 // Delivery rules (see docs/protocol.md):
 // - every message is saved BEFORE it is delivered, so nothing is lost;
 // - a message stays "not delivered" until the recipient's phone confirms it;
 // - when a phone comes back (hello, or a poll), it gets everything it missed;
 // - a message id seen before is not delivered again (answered "duplicate").
 
-// To switch to M2's database, change only this line.
-const storage = require('./storage-stub');
+// M2's SQLite database (db/server-storage.js), seen through the functions above.
+const storage = require('../db/server-storage');
 const stats = require('./stats');
 
 // username -> that user's send function.  (Java: Map<String, Function<...>>)
@@ -100,14 +101,59 @@ function findRecipientProblem(message) {
   return null;
 }
 
+// ---------- Accounts ----------
+
+// A username may not have spaces at the ends (" bob" and "bob" would look the same)
+// and may not contain a comma (commas separate the members of a new group).
+function findUsernameProblem(username) {
+  if (!isNonEmptyString(username)) {
+    return 'Missing or empty field: from';
+  }
+  if (username !== username.trim() || username.includes(',')) {
+    return 'A username may not contain commas or start or end with a space';
+  }
+  return null;
+}
+
+// Handles { type: "register", id, from: "<username>", text: "<password>" }.
+// The password goes in "text" so this also works in the pipe format.
+// Creating an account does not log in; the phone sends a hello afterwards.
+function handleRegister(message, reply) {
+  const problem = findUsernameProblem(message.from);
+  if (problem !== null) {
+    reply(makeError(message.id || null, null, problem));
+    return;
+  }
+  const result = storage.register(message.from, message.text);
+  if (!result.ok) {
+    reply(makeError(message.id || null, message.from, result.error));
+    return;
+  }
+  console.log('[core] new account:', message.from);
+  reply(makeAck(message.id || null, message.from, 'registered'));
+}
+
+// Checks the username and password of a hello ("log in") message.
+// Returns a description of the problem, or null if the password is right.
+function findLoginProblem(message) {
+  const problem = findUsernameProblem(message.from);
+  if (problem !== null) {
+    return problem;
+  }
+  const result = storage.login(message.from, message.text);
+  return result.ok ? null : result.error;
+}
+
 // ---------- Online users ----------
 
-// Handles { type: "hello", from: "<username>" }. Registers the user so
-// messages can be routed to them, replies with an ack, then sends every
-// message they missed while offline. Returns the username, or null on failure.
+// Handles { type: "hello", from: "<username>", text: "<password>" }, i.e. logging in.
+// If the password is right, registers the user so messages can be routed to them,
+// replies with an ack, then sends every message they missed while offline.
+// Returns the username, or null on failure.
 function handleHello(message, sendFunction) {
-  if (!isNonEmptyString(message.from)) {
-    sendFunction(makeError(message.id || null, null, 'hello needs a "from" username'));
+  const problem = findLoginProblem(message);
+  if (problem !== null) {
+    sendFunction(makeError(message.id || null, null, problem));
     return null;
   }
   registerUser(message.from, sendFunction);
@@ -179,6 +225,11 @@ function handleIncoming(message, reply) {
 
   if (message.type === 'create-group') {
     handleCreateGroup(message, reply);
+    return;
+  }
+
+  if (message.type === 'history') {
+    handleHistory(message, reply);
     return;
   }
 
@@ -289,14 +340,36 @@ function handleCreateGroup(message, reply) {
   }, reply);
 }
 
+// ---------- Chat history ----------
+
+// Handles { type: "history", id, from, to: "<contact>" } or { ..., group: "<group>" }.
+// Used when a user logs in on a second phone: it asks for each chat's past messages.
+// The answer is ONE message of type "history" whose text is a JSON list of the
+// messages, oldest first, so it fits in one reply in both formats and transports.
+function handleHistory(message, reply) {
+  if (isNonEmptyString(message.to) === isNonEmptyString(message.group)) {
+    reply(makeError(message.id || null, message.from || null, 'Give exactly one of "to" or "group"'));
+    return;
+  }
+  const messages = storage.getHistory(message.from, {
+    contact: message.to || null,
+    group: message.group || null,
+    limit: 200,
+  });
+  reply(makeServerMessage('history', message.id || null, message.from, JSON.stringify(messages)));
+}
+
 // "module.exports" lists what other files may use, like "public" in Java.
 module.exports = {
   handleIncoming,
+  handleRegister,
+  findLoginProblem,
   handleHello,
   registerUser,
   unregisterUser,
   countOnlineUsers,
   fetchForPoll,
   parseMessage,
+  makeAck,
   makeError,
 };

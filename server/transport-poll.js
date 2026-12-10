@@ -2,7 +2,12 @@
 // Protocol B: HTTP long polling. A thin adapter between plain HTTP requests and core.js.
 //
 //   POST /send                          body = one JSON message. The response is the ack or error.
-//   GET  /poll?user=<name>&after=<id>   returns a JSON list of new messages for <name>.
+//   GET  /poll?user=<name>&after=<id>&token=<token>   returns a JSON list of new messages.
+//
+// Logging in: POST /send with { type: "hello", from, text: <password> }. The ack
+// carries a random "token" (like a session id). Every later /poll and /send must add
+// ?token=<token> to the URL, so nobody can read or send messages as someone else.
+// { type: "register" } is the only message that works without a token.
 //
 // How long polling works: the phone asks "anything new for me?". If there is,
 // we answer at once. If not, we HOLD the request open and answer the moment a
@@ -15,6 +20,7 @@
 // response is lost on the way (Wi-Fi drops), the phone simply gets those
 // messages again on its next poll.
 
+const crypto = require('crypto'); // built into Node.js, used to make random tokens
 const core = require('./core');
 
 const POLL_TIMEOUT_MS = 25000;   // answer with an empty list after 25 seconds
@@ -29,6 +35,9 @@ const MAX_BODY_BYTES = 64 * 1024; // refuse POST bodies bigger than 64 KB
 //   lastSeen = time (ms) of the user's last poll activity
 //   send     = the send function we register in core.js for this user
 const pollUsers = new Map();
+
+// token -> username, one entry per successful login. (Java: Map<String, String>)
+const sessions = new Map();
 
 // Writes a JSON response and ends the request.
 // "no-store" stops phone browsers from caching poll answers.
@@ -87,12 +96,43 @@ function handlePollClosed(state, res) {
   }
 }
 
+// ---------- Logging in ----------
+
+// Checks the password of a hello message and, if it is right, answers with
+// an ack that carries a new random token for this user.
+function handleLogin(message, reply) {
+  const problem = core.findLoginProblem(message);
+  if (problem !== null) {
+    reply(core.makeError(message.id || null, null, problem));
+    return;
+  }
+  const token = crypto.randomUUID(); // e.g. "3b241101-e2bb-4255-8caf-4136c566a962"
+  sessions.set(token, message.from);
+  const ack = core.makeAck(message.id || null, message.from, 'hello ' + message.from);
+  ack.token = token; // an extra field, only used by polling phones
+  reply(ack);
+}
+
+// True if the URL's token belongs to this username.
+function isLoggedIn(url, username) {
+  const owner = sessions.get(url.searchParams.get('token'));
+  return owner !== undefined && owner === username;
+}
+
+function sendNotLoggedIn(res, id) {
+  sendJson(res, 401, core.makeError(id || null, null, 'Log in first: send a hello with your password'));
+}
+
 // ---------- GET /poll ----------
 
 function handlePoll(res, url) {
   const username = url.searchParams.get('user');
   if (!username) {
     sendJson(res, 400, core.makeError(null, null, 'Missing "user" parameter'));
+    return;
+  }
+  if (!isLoggedIn(url, username)) {
+    sendNotLoggedIn(res, null);
     return;
   }
   const state = getPollUser(username);
@@ -117,7 +157,7 @@ function handlePoll(res, url) {
 
 // ---------- POST /send ----------
 
-function handleSend(req, res) {
+function handleSend(req, res, url) {
   // The body arrives in pieces ("chunks"); collect them, then handle the whole thing.
   let body = '';
   req.on('data', (chunk) => {
@@ -133,9 +173,16 @@ function handleSend(req, res) {
       return;
     }
     // The core answers through this function: the ack or error becomes the HTTP response.
-    core.handleIncoming(message, (reply) => {
-      sendJson(res, reply.type === 'error' ? 400 : 200, reply);
-    });
+    const reply = (answer) => sendJson(res, answer.type === 'error' ? 400 : 200, answer);
+    if (message.type === 'register') {
+      core.handleRegister(message, reply);
+    } else if (message.type === 'hello') {
+      handleLogin(message, reply);
+    } else if (!isLoggedIn(url, message.from)) {
+      sendNotLoggedIn(res, message.id);
+    } else {
+      core.handleIncoming(message, reply);
+    }
   });
 }
 
@@ -155,7 +202,7 @@ function handleRequest(req, res) {
     return false;
   }
   if (url.pathname === '/send' && req.method === 'POST') {
-    handleSend(req, res);
+    handleSend(req, res, url);
   } else if (url.pathname === '/poll' && req.method === 'GET') {
     handlePoll(res, url);
   } else {

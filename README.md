@@ -1,3 +1,144 @@
-# Networks_project
-# aly medhat
-Real-time client-server messaging project for CSEN503 Winter 2026
+# Real-Time Client-Server Messaging System
+
+CSEN 503 Computer Networks project, Winter 2026.
+
+A laptop runs a Node.js server, and phones on the same Wi-Fi or hotspot open a web
+page from it to chat in real time. No app install is needed. The server supports
+two application-layer protocols that carry the same messages:
+
+- **Protocol A – WebSocket:** one persistent connection per phone; the server
+  pushes messages instantly. Messages can be encoded as JSON or as a compact
+  "pipe" text format.
+- **Protocol B – HTTP long polling:** the phone sends `POST /send`, and asks
+  `GET /poll` for new messages. The server holds the request open until a
+  message arrives or 25 seconds pass.
+
+## Team
+
+| Member | Part |
+|---|---|
+| Yassin Ashraf | Server core, WebSocket and long-polling transports, accounts on the server, live stats, load test |
+| Ali Medhat | Database layer (accounts, messages, groups) |
+| Yassin Elkharat | Message protocols (JSON / pipe), client network layer |
+| Amr | Mobile web UI |
+
+[TODO: check names and parts]
+
+## Features
+
+- Real-time one-to-one chat between all connected phones
+- **Registration and persistent storage:** accounts with hashed passwords, and every
+  message is stored in SQLite, so nothing is lost when the server restarts; a user who
+  logs in on a second phone can load the full history of each chat
+- **Group chat:** create a group and send to all its members, including members
+  who are offline at the time
+- **No message loss:** every message is stored before delivery and stays pending
+  until the recipient's phone confirms it
+- **No duplicates:** a resent message (same id) is detected and delivered only once
+- **Offline catch-up:** a phone that was offline (for example, in airplane mode)
+  gets every missed message automatically when it reconnects
+- **Live server dashboard:** online users, open WebSocket connections, held poll
+  requests, total messages, messages per second
+- Dead connections are detected by a ping every 5 seconds; one phone dropping
+  never affects the others
+
+## Requirements
+
+- Node.js 22 or newer
+- A laptop and phones on the same Wi-Fi network or phone hotspot
+
+## How to run
+
+1. Install dependencies (once):
+
+       npm install
+
+2. Optional: create four test accounts (`alice`, `bob`, `carol`, `dave`, password `password123`):
+
+       node db/seed.js
+
+3. Start the server:
+
+       npm start
+
+   It prints the addresses to open, for example:
+
+       Server running. Open one of these from a phone on the same Wi-Fi:
+         http://localhost:3000   (this laptop only)
+         http://192.168.1.8:3000
+
+4. On each phone, open the `http://<laptop-ip>:3000` address, register, and log in.
+5. Open the live dashboard on the laptop: `http://localhost:3000/dashboard`
+
+The database is the file `identifier.sqlite` in the project folder (created on first
+run). Delete it to start from an empty database.
+
+**If a phone cannot connect:**
+- Allow Node.js through Windows Firewall on private networks.
+- Make sure the hotspot does not block devices from reaching each other
+  (client isolation).
+- Set each phone's screen timeout to about 10 minutes, so it does not lock and
+  drop its connection.
+
+## Project structure
+
+| Folder | What it contains |
+|---|---|
+| `server/` | The server. `server.js` (entry point, static files, routes), `core.js` (accounts, validation, routing, acks, groups, history), `transport-ws.js` (WebSocket), `transport-poll.js` (HTTP long polling), `stats.js` + `dashboard.html` (live metrics) |
+| `client/` | The phone web app. `net.js` is the client network layer (send, resend until acked, reconnect, ignore duplicates) |
+| `protocols/` | The two message formats, `json.js` and `pipe.js`, shared by the server and the browser |
+| `db/` | SQLite database layer: accounts with hashed passwords, messages, groups. `server-storage.js` is the part the server uses |
+| `tests/` | Unit tests for the message formats and the database |
+| `tools/` | `loadtest.js` performance test and its `results/` |
+| `docs/` | Protocol specification (`protocol.md`), accounts and history messages (`accounts-and-history.md`), network setup notes |
+
+## Message format
+
+Every message has these fields:
+
+| Field | Meaning |
+|---|---|
+| `type` | `register`, `hello` (log in), `send`, `deliver`, `ack`, `error`, `create-group`, `history` |
+| `id` | unique id made by the sender |
+| `from` | sender's username (`server` for acks and errors) |
+| `to` / `group` | the recipient user, or the group name (exactly one of them) |
+| `timestamp` | time the message was created (ms) |
+| `text` | the message text; for acks and errors, the status or reason; for register and hello, the password |
+
+The full rules are in [`docs/protocol.md`](docs/protocol.md) and
+[`docs/accounts-and-history.md`](docs/accounts-and-history.md).
+
+## Tests
+
+    node tests/protocols.test.js
+    node --test tests/
+
+The first checks that both formats carry special characters correctly (Arabic text,
+quotes, braces, `|`, `\`, literal `\n` and `\t`, multiple lines). The second also runs
+the database tests on a temporary database, including "nothing is lost when the
+server restarts".
+
+## Performance test
+
+With the server running, in a second terminal:
+
+    node tools/loadtest.js --mode ws --clients 10 --messages 50
+    node tools/loadtest.js --mode poll --clients 10 --messages 50
+
+The options:
+
+- `--mode ws|poll`: which protocol to test
+- `--clients N`: number of simulated clients
+- `--messages M`: messages per client
+- `--size 32`: characters per message
+- `--interval 50`: ms between messages; 0 means as fast as possible
+- `--host <ip>:3000`: test across the network from another device
+
+Each simulated client registers an account and logs in first. The test prints
+average, minimum, maximum and 95th-percentile delivery time. It writes every
+measurement to `tools/results/`, and adds one line per run to
+`tools/results/summary.csv`.
+
+## Report
+
+The project report is in [TODO: path to the PDF, for example `docs/report.pdf`].

@@ -8,3 +8,5 @@ node_modules/
 .venv/
 .idea/
 __pycache__/
+*.sqlite-wal
+*.sqlite-shm

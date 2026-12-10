@@ -1,5 +1,5 @@
 // transport-ws.js
-// Protocol A: JSON over WebSocket.
+// Protocol A: WebSocket (messages in JSON or pipe format, see docs/protocol.md).
 // A thin adapter between WebSocket connections and core.js:
 // - turns incoming text into JSON objects (a bad message never crashes the server),
 // - gives the core a send function for each connection,
@@ -28,8 +28,13 @@ function handleMessage(client, data) {
     handleHello(client, message);
     return;
   }
+  // Creating an account is the only thing allowed before logging in.
+  if (message.type === 'register') {
+    core.handleRegister(message, client.send);
+    return;
+  }
   if (client.username === null) {
-    client.send(core.makeError(message.id || null, null, 'Send a hello message first'));
+    client.send(core.makeError(message.id || null, null, 'Log in first: send a hello with your password'));
     return;
   }
   // A client may only send messages in its own name.
