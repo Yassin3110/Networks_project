@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!--
+  TEMPORARY test page (M1). Lets a phone log in with a username and message
+  another user, using either WebSocket (protocol A) or HTTP long polling
+  (protocol B), and shows the raw JSON the server sends back.
+  The client teammate will replace this file with the real chat page.
+-->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server test</title>
+</head>
+<body>
+  <h1>Server test</h1>
+  <p>Status: <span id="status">not connected</span></p>
+  <p>
+    <input id="name" placeholder="your name">
+    <label><input type="checkbox" id="usePolling"> use HTTP polling</label>
+    <button id="connect">Connect</button>
+  </p>
+  <p><input id="to" placeholder="send to"> <input id="text" placeholder="message"> <button id="send">Send</button></p>
+  <ul id="log"></ul>
+
+  <script>
+    let socket = null;     // used in WebSocket mode
+    let usePolling = false;
+    let lastId = '';       // polling mode: id of the last message we received
+    let counter = 0;
+
+    function addLine(line) {
+      const item = document.createElement('li');
+      item.textContent = line;
+      document.getElementById('log').appendChild(item);
+    }
+
+    function setStatus(text) {
+      document.getElementById('status').textContent = text;
+    }
+
+    // ----- Protocol A: WebSocket -----
+    function connectWebSocket(name) {
+      socket = new WebSocket('ws://' + location.host);
+      socket.onopen = () => {
+        setStatus('WebSocket, connected as ' + name);
+        socket.send(JSON.stringify({ type: 'hello', from: name }));
+      };
+      socket.onclose = () => { setStatus('disconnected'); };
+      socket.onmessage = (event) => { addLine('received: ' + event.data); };
+    }
+
+    // ----- Protocol B: HTTP long polling -----
+    // Asks the server for new messages forever. Each request may be held
+    // open by the server for up to 25 seconds; then we immediately ask again.
+    async function pollForever(name) {
+      setStatus('polling as ' + name);
+      while (true) {
+        try {
+          const response = await fetch('/poll?user=' + encodeURIComponent(name) +
+                                       '&after=' + encodeURIComponent(lastId));
+          const messages = await response.json();
+          for (const message of messages) {
+            addLine('received: ' + JSON.stringify(message));
+            lastId = message.id;
+          }
+        } catch (err) {
+          setStatus('poll failed, retrying in 2 s');
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          setStatus('polling as ' + name);
+        }
+      }
+    }
+
+    document.getElementById('connect').onclick = () => {
+      const name = document.getElementById('name').value;
+      usePolling = document.getElementById('usePolling').checked;
+      if (usePolling) {
+        pollForever(name);
+      } else {
+        connectWebSocket(name);
+      }
+    };
+
+    document.getElementById('send').onclick = async () => {
+      counter = counter + 1;
+      const name = document.getElementById('name').value;
+      const message = {
+        id: name + '-' + Date.now() + '-' + counter, // unique id made by the client
+        type: 'send',
+        from: name,
+        to: document.getElementById('to').value,
+        text: document.getElementById('text').value,
+        timestamp: Date.now(),
+      };
+      addLine('sent: ' + JSON.stringify(message));
+      document.getElementById('text').value = '';
+      if (usePolling) {
+        const response = await fetch('/send', { method: 'POST', body: JSON.stringify(message) });
+        addLine('received: ' + await response.text()); // the ack or error
+      } else {
+        socket.send(JSON.stringify(message));
+      }
+    };
+  </script>
+</body>
+</html>

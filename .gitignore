@@ -1,5 +1,10 @@
+# Installed packages (recreated with "npm install")
+node_modules/
+
+# Database files (created when the server runs)
+*.sqlite
+
+# Editor and Python leftovers
 .venv/
 .idea/
-*.sqlite
 __pycache__/
-node_modules/
