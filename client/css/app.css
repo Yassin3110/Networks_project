@@ -18,7 +18,8 @@
      4. Chats screen       (Chats.dc.html)
      5. Sheets             (NewGroup.dc.html, Me)
      6. Chat screen        (Chat.dc.html, Group.dc.html)
-     7. Message trip sheet (MessageInfo.dc.html) */
+     7. Message trip sheet (MessageInfo.dc.html)
+     8. Real-world states  (States.dc.html) */
 
 
 /* ================================================================
@@ -84,8 +85,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 /* Touch targets: at least 44 px, even where the design draws a smaller control.
    An invisible ::after area grows past the edges; the look does not change.
    Side-by-side options in a track only grow up and down, so they never overlap. */
-.track > button, .chip, .tip-ok, .btn-close, .theme-switch { position: relative; }
-.track > button::after, .chip::after, .tip-ok::after, .btn-close::after, .theme-switch::after {
+.track > button, .chip, .tip-ok, .btn-close, .theme-switch, .btn-small, .suggest > button, .link-button { position: relative; }
+.track > button::after, .chip::after, .tip-ok::after, .btn-close::after, .theme-switch::after,
+.btn-small::after, .suggest > button::after, .link-button::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -94,7 +96,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   height: max(100%, var(--tap));
   transform: translate(-50%, -50%);
 }
-.track > button::after, .chip::after { width: 100%; }
+.track > button::after, .chip::after, .suggest > button::after { width: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
   .press, .thumb, .off, .chip-off { transition: none; }
@@ -1102,3 +1104,204 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .c-str { color: var(--code-str); }
 .c-sep { color: var(--code-sep); }
 .wire-caption { margin-top: 6px; }
+
+
+/* ================================================================
+   8. Real-world states (States.dc.html)
+   ================================================================ */
+
+/* Inner panel, as on the boards: a slightly darker surface inside a card. */
+.inner { background: var(--surface-2); border: 1px solid var(--line); }
+
+/* Smaller buttons in state cards: 38 px tall (36 in a banner); the hit area is 44 px. */
+.btn-small {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-btn);
+  font: 600 13px var(--font-body);
+  white-space: nowrap;
+}
+.btn-small.tinted { color: var(--on-accent); }
+.btn-plain { background: var(--surface); border: 1px solid var(--line); color: var(--text); }
+
+/* ---------- Server unreachable (Log in) ---------- */
+
+.state-card { border-radius: var(--r-card); padding: 14px; margin-top: 14px; }
+.state-title { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.state-text { font-size: 13px; line-height: 1.45; color: var(--text-2); margin: 6px 0 0; }
+.state-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+/* ---------- Username taken (needs accounts) ---------- */
+
+.field.invalid { border: 1.5px solid var(--red-line); }
+.form-error.field-error { font-size: 12px; margin-top: 6px; }
+.suggest { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.suggest > button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font: 600 12px var(--font-body);
+  color: var(--text);
+}
+
+/* ---------- Offline, Reconnecting, Caught up (top of a chat) ---------- */
+
+.state-banner {
+  margin: 10px 10px 0;
+  border-radius: var(--r-card);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+.state-banner.offline {
+  background: var(--red-soft);
+  border: 1px solid var(--red-line);
+  color: var(--red-text);
+  display: flex;
+  gap: 8px;
+}
+.state-banner.offline svg { flex-shrink: 0; }
+.state-banner.reconnecting {
+  background: var(--yellow-soft);
+  border: 1px solid var(--yellow-line);
+  color: var(--yellow-text);
+  padding: 12px;
+}
+.state-banner.caught-up {
+  background: var(--green-soft);
+  border: 1px solid var(--green-line);
+  color: var(--green-text);
+  font-weight: 600;
+}
+.retry-head { display: flex; gap: 8px; align-items: center; }
+.retry-line { margin-top: 6px; font-variant-numeric: tabular-nums; }
+/* How long this wait is, out of the longest (10 s). */
+.retry-bar { margin-top: 10px; height: 6px; border-radius: var(--r-pill); background: var(--yellow-line); }
+.retry-bar > span { display: block; height: 6px; border-radius: var(--r-pill); background: var(--yellow-text); }
+.state-banner .btn-small { margin-top: 12px; height: 36px; padding: 0 16px; }
+
+/* "New since 20:12" above the first message that arrived while away. */
+.new-since {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-text);
+  margin: 4px 0;
+  white-space: nowrap;
+}
+.new-since::before, .new-since::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  background: var(--accent-text);
+  opacity: 0.4;
+}
+
+/* ---------- Waiting for the recipient, Not sent ---------- */
+
+.bubble-note .link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  font: 600 12px var(--font-body);
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+/* What ◷, ✓ and ✓✓ mean. */
+.tick-legend {
+  margin-top: 8px;
+  border-radius: var(--r-card);
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.tick-legend .tick { color: var(--text); margin-right: 4px; }
+.tick-legend .tick.delivered { color: var(--accent-text); }
+
+/* ---------- Sent twice, shown once (trip sheet) ---------- */
+
+.step.warn .step-head strong, .step.warn .step-time { color: var(--red-text); font-weight: 500; }
+.step.warn .step-dot { background: var(--red-line); }
+.step-foot {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.step-foot .mono { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
+
+/* ---------- No chats yet, Loading ---------- */
+
+.empty-card { margin: 0 12px; padding: 14px; text-align: center; border-radius: var(--r-card); }
+.empty-card svg { display: block; margin: 0 auto; }
+.empty-title { font-weight: 700; font-size: 15px; margin-top: 4px; }
+.empty-text { font-size: 13px; color: var(--text-2); margin: 4px 0 0; }
+.empty-card .btn-small { margin-top: 12px; padding: 0 16px; }
+
+.skeleton { margin: 0 12px; padding: 6px 12px; border-radius: var(--r-card); }
+.skel-row { display: flex; gap: 12px; align-items: center; padding: 10px 0; }
+.skel-row + .skel-row { border-top: 1px solid var(--line-soft); }
+.skel-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--skel); flex-shrink: 0; }
+.skel-lines { flex: 1; }
+.skel-line { display: block; height: 10px; border-radius: 6px; background: var(--skel); }
+.skel-line.second { background: var(--skel-2); margin-top: 8px; }
+.skel-row:nth-child(1) .skel-line { width: 50%; }
+.skel-row:nth-child(1) .skel-line.second { width: 80%; }
+.skel-row:nth-child(2) .skel-line { width: 40%; }
+.skel-row:nth-child(2) .skel-line.second { width: 70%; }
+.skel-row:nth-child(3) .skel-line { width: 55%; }
+.skel-row:nth-child(3) .skel-line.second { width: 65%; }
+
+/* ---------- Glass banner at the top (another chat, format switched) ---------- */
+
+.top-banner {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 10px;
+  right: 10px;
+  max-width: 620px;
+  margin: 0 auto;
+  border-radius: var(--r-card);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  z-index: 40; /* above the sheets */
+  /* The sheets' denser glass: plain glass let busy content (the greeting, blue
+     buttons) show through enough to drop "Reply" below 4.5:1. */
+  background: var(--sheet-bg);
+}
+.banner-body { display: flex; gap: 10px; align-items: center; padding: 12px; }
+.banner-body.format { align-items: flex-start; padding: 12px 14px; line-height: 1.45; }
+button.banner-body {
+  width: 100%;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  border-radius: inherit;
+}
+.banner-text { flex: 1; min-width: 0; }
+.banner-text .preview { color: var(--text-2); overflow-wrap: anywhere; }
+.banner-reply { font-size: 13px; font-weight: 700; color: var(--accent-text); }
+.format-tile {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--on-accent);
+}
+.format-tile.pipe { background: var(--pipe); }
+.format-tile.json { background: var(--json); }
+

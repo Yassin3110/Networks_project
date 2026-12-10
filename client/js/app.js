@@ -21,6 +21,11 @@
   const TIP_KEY = 'lamma:tipSeen';               // "Tap a message to see its trip" was dismissed
   const NAME_PATTERN = /^[A-Za-z0-9_.-]{1,20}$/;  // allowed usernames
   const TOAST_MS = 3500;
+  const BANNER_MS = 4000;                        // the glass banner at the top stays this long
+  const CAUGHT_UP_MS = 6000;                     // "Back online. ..." stays this long
+  const REPLAY_WINDOW_MS = 800;                  // after the hello ack, the server's replay arrives within this
+  const SHORT_DROP_MS = 1500;                    // a drop shorter than this shows no banner
+  const MAX_RETRY_MS = 10000;                    // net.js waits at most this long between tries
   const PAUSE_MS = 2 * 60 * 1000;                // a gap this long starts a new burst of messages
   const FORMAT_NAMES = { json: 'JSON', pipe: 'Pipe' };
 
@@ -62,6 +67,19 @@
   let groupPicks = new Set(); // people ticked in "New group" (Java: HashSet<String>)
   let tipDismissed = false;   // demo mode remembers "Got it" only until a reload
   let toastTimer = null;
+
+  // Phase 3: the real-world states (design/boards/States.dc.html).
+  let netInfo = { attempt: 0, retryInMs: 0 }; // from net.js: failed tries in a row, wait before the next
+  let retryAt = 0;            // when net.js tries again
+  let downSince = 0;          // when the connection dropped (0 while online or before the first connect)
+  let seenAt = 0;             // when this phone was last online, from the saved session (after a reload)
+  let loginPending = false;   // fresh login: stay on Log in until the server answers the hello
+  let listSettled = false;    // the server answered and replayed: an empty list is really empty
+  let catchUp = null;         // messages the server replayed after a reconnect (see startCatchUp)
+  let switchNote = null;      // "Now using Pipe" waits until the new connection is up
+  let phoneOffline = false;   // demo mode: pretend the phone lost its Wi-Fi
+  let bannerTimer = null;
+  let tickTimer = null;
 
   // ---------- Small helpers ----------
 
@@ -133,9 +151,9 @@
   }
 
   function saveSession() {
-    if (DEMO) return;
+    if (DEMO || me === null) return; // logged out: never write the session back
     try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ username: me, format: format }));
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ username: me, format: format, seenAt: seenAt }));
     } catch (err) { /* storage blocked: we just won't auto-login next time */ }
   }
 
@@ -232,9 +250,36 @@
     const problem = checkName(name);
     showError(loginError, problem);
     if (problem === null) {
-      startSession(name, loginFormat);
+      startSession(name, loginFormat, true);
     }
   });
+
+  // Log in waits for the server's answer. "Connecting…" on the button meanwhile.
+  function setLoginBusy(busy) {
+    const button = $('login-submit');
+    button.disabled = busy;
+    button.textContent = busy ? 'Connecting…' : 'Log in';
+  }
+
+  // "Can't reach 192.168.1.8:3000": the first connect failed. net.js keeps
+  // trying on its own; Try again starts the next try now.
+  function showUnreachable(show) {
+    $('unreachable-title').textContent = 'Can\'t reach ' + (DEMO ? DEMO.host : location.host);
+    $('login-unreachable').hidden = !show;
+  }
+
+  $('unreachable-retry').addEventListener('click', () => {
+    if (DEMO) return;
+    showUnreachable(false);
+    setLoginBusy(true);
+    reconnectNow();
+  });
+
+  // net.js has no "reconnect now"; switching to the same format reopens the
+  // socket at once, which is the same thing.
+  function reconnectNow() {
+    Net.setProtocol(format);
+  }
 
   function showLogin() {
     selectFormat($('login-format'), loginFormat);
@@ -244,10 +289,12 @@
 
   // ---------- Session ----------
 
-  function startSession(username, chosenFormat) {
+  // fresh = true: typed on the Log in screen, so wait there for the server.
+  // Otherwise (a saved session after a reload) go straight to the chats, which
+  // work offline; the connection states show what the network is doing.
+  function startSession(username, chosenFormat, fresh) {
     me = username;
     format = chosenFormat === 'pipe' ? 'pipe' : 'json';
-    saveSession();
     $('me-name').textContent = me;
     selectFormat($('me-format'), format);
 
@@ -255,6 +302,7 @@
       ChatStore.loadMemory(DEMO.conversations);
       connection = 'online';
       everOnline = true;
+      listSettled = true;
       rttMs = DEMO.rttMs;
       showList();
       return;
@@ -263,8 +311,19 @@
     ChatStore.load(me);
     Net.onStatus(handleNetStatus);
     Net.onMessage(handleNetMessage);
+    if (fresh) {
+      loginPending = true;
+      seenAt = 0;
+      setLoginBusy(true);
+      showUnreachable(false);
+    }
     Net.connect(me, format); // net.js sends "hello"; the server then replays anything I missed
+    if (!fresh) enterApp();
+  }
 
+  // Shows the chats after logging in (or right away after a reload).
+  function enterApp() {
+    saveSession();
     // If the page was reloaded while a chat was open, reopen it, with the chat
     // list as the history entry underneath so Back still lands on the list.
     const state = history.state;
@@ -284,6 +343,7 @@
       location.href = location.pathname + '?demo=1';
       return;
     }
+    me = null; // nothing may save the session again while the page unloads
     try { localStorage.removeItem(SESSION_KEY); } catch (err) { /* ignore */ }
     history.replaceState(null, '', location.pathname);
     location.reload();
@@ -294,15 +354,19 @@
   function renderStatus() {
     const pill = $('status-pill');
     const online = connection === 'online';
+    const view = connectionView();
     let word;
     let detail = '';
     if (online) {
       word = 'Online';
       detail = (rttMs !== null ? rttMs + ' ms to the server, ' : '') + 'sending ' + FORMAT_NAMES[format];
-    } else if (connection === 'connecting') {
-      word = everOnline ? 'Reconnecting…' : 'Connecting…';
-    } else {
+    } else if (view !== null && view.kind === 'offline') {
       word = 'You\'re offline.';
+    } else if (view !== null) {
+      word = 'Reconnecting…';
+      detail = retryLine();
+    } else {
+      word = everOnline ? 'Reconnecting…' : 'Connecting…';
     }
     pill.classList.toggle('idle', !online);
     $('status-word').textContent = word;
@@ -310,14 +374,185 @@
     $('status-detail').hidden = detail === '';
   }
 
-  function handleNetStatus(status) {
+  // net.js reports "connecting", "online" or "offline", with
+  // info = { attempt, retryInMs }: failed tries in a row, and the wait before the next.
+  function handleNetStatus(status, info) {
+    netInfo = info || { attempt: 0, retryInMs: 0 };
+    const now = Date.now();
     if (status === 'online') {
-      onlineAt = Date.now();
+      onlineAt = now;
       everOnline = true;
+    } else if (connection === 'online') {
+      downSince = now;           // the connection just dropped
+      seenAt = now;
+      saveSession();
+    }
+    if (status === 'offline') {
+      retryAt = now + netInfo.retryInMs;
+      listSettled = true;        // no server: show "No chats yet" rather than placeholders forever
+      if (loginPending) {
+        setLoginBusy(false);
+        showUnreachable(true);
+      }
     }
     connection = status;
-    renderStatus();
+    if (status === 'online' && switchNote !== null) {
+      showFormatBanner(switchNote); // net.js resends the waiting messages right after "online"
+      switchNote = null;
+    }
+    renderConnection();
   }
+
+  // ---------- Offline, Reconnecting, Caught up ----------
+
+  // What the connection looks like to the user, or null when there is nothing to say:
+  //   { kind: 'offline' }       the phone itself has no network
+  //   { kind: 'reconnecting' }  the phone has network, the server does not answer
+  // A drop shorter than SHORT_DROP_MS shows nothing: net.js is already back.
+  function connectionView() {
+    if (connection === 'online' || loginPending || me === null) return null;
+    if (phoneOffline || !navigator.onLine) return { kind: 'offline' };
+    const down = Clock.now() - downSince;
+    if (netInfo.attempt === 0 && downSince !== 0 && down < SHORT_DROP_MS) return null;
+    if (netInfo.attempt === 0 && downSince === 0) return null; // first connect after a reload, still trying
+    return { kind: 'reconnecting' };
+  }
+
+  // "Try 3 failed. Next try in 4 s." (counts down every second)
+  function retryLine() {
+    const lead = netInfo.attempt > 0 ? 'Try ' + netInfo.attempt + ' failed.' : 'Connection lost.';
+    if (connection === 'connecting') return lead + ' Trying again now.';
+    const seconds = Math.max(1, Math.ceil((retryAt - Clock.now()) / 1000));
+    return lead + ' Next try in ' + seconds + ' s.';
+  }
+
+  // Re-draws whatever shows the connection: the pill on Chats, the banner in a chat.
+  // While the connection is down, a timer keeps the countdown going.
+  function renderConnection() {
+    if (!screens.list.hidden) renderStatus();
+    if (!screens.chat.hidden) renderConnBanner();
+    const down = connection !== 'online' && !DEMO;
+    if (down && tickTimer === null) {
+      tickTimer = setInterval(renderConnection, 1000);
+    } else if (!down && tickTimer !== null) {
+      clearInterval(tickTimer);
+      tickTimer = null;
+    }
+  }
+
+  window.addEventListener('online', renderConnection);
+  window.addEventListener('offline', renderConnection);
+
+  // Messages of the open chat still waiting on the phone (◷).
+  function waitingIn(key) {
+    return ChatStore.ensureConversation(key).messages.filter((m) => m.mine && m.status === 'sending').length;
+  }
+
+  function plural(count, one, many) {
+    return count + ' ' + (count === 1 ? one : many);
+  }
+
+  // The banner under the chat header. Built again only when its kind changes,
+  // so the Try now button keeps focus while the countdown text updates.
+  function renderConnBanner() {
+    const box = $('conn-banner');
+    const view = connectionView();
+    let kind = view !== null ? view.kind : null;
+    if (kind === null && caughtUpCount(openChat) > 0) kind = 'caught-up';
+
+    if (kind === null) {
+      box.hidden = true;
+      box.dataset.kind = '';
+      return;
+    }
+    if (box.dataset.kind !== kind) {
+      box.dataset.kind = kind;
+      box.className = 'state-banner ' + kind;
+      box.replaceChildren();
+      if (kind === 'offline') {
+        box.innerHTML = ICONS.wifiOff; // a fixed drawing, never user text
+        const text = make('div', 'offline-text');
+        box.append(text);
+      } else if (kind === 'reconnecting') {
+        const head = make('div', 'retry-head');
+        head.innerHTML = ICONS.retry;
+        head.append(make('strong', null, 'Reconnecting…'));
+        const bar = make('div', 'retry-bar');
+        bar.append(make('span'));
+        const tryNow = make('button', 'press btn-small btn-plain', 'Try now');
+        tryNow.type = 'button';
+        tryNow.addEventListener('click', () => { if (!DEMO) reconnectNow(); });
+        const line = make('div', 'retry-line');
+        line.setAttribute('aria-live', 'off'); // the countdown is not read out every second
+        box.append(head, line, bar, tryNow);
+      } else {
+        box.append(make('div', 'caught-up-text'));
+        markCaughtUpShown(openChat);
+      }
+    }
+    if (kind === 'offline') {
+      const waiting = waitingIn(openChat);
+      const text = box.querySelector('.offline-text');
+      text.replaceChildren(make('strong', null, 'You\'re offline.'), ' ' + (waiting > 0
+        ? plural(waiting, 'message', 'messages') + ' will send when you\'re back.'
+        : 'Messages will send when you\'re back.'));
+    } else if (kind === 'reconnecting') {
+      box.querySelector('.retry-line').textContent = retryLine();
+      const wait = Math.min(netInfo.retryInMs, MAX_RETRY_MS);
+      box.querySelector('.retry-bar > span').style.width = Math.round(wait / MAX_RETRY_MS * 100) + '%';
+    } else {
+      box.querySelector('.caught-up-text').textContent = 'Back online. '
+        + plural(caughtUpCount(openChat), 'message', 'messages') + ' arrived while you were away.';
+    }
+    box.hidden = false;
+  }
+
+  // ---- Caught up: what the server replayed after a reconnect ----
+  // The server answers the hello and then sends everything that waited for us,
+  // with no "done" marker, so anything new within REPLAY_WINDOW_MS counts.
+  function startCatchUp(since) {
+    catchUp = { since: since, at: Date.now(), until: Date.now() + REPLAY_WINDOW_MS, counts: {}, first: {}, shown: {} };
+    setTimeout(endCatchUp, REPLAY_WINDOW_MS);
+  }
+
+  function endCatchUp() {
+    listSettled = true;
+    if (catchUp === null) return;
+    catchUp.until = 0;
+    // Nothing arrived, or a fresh login (no "since"): nothing to say.
+    if (Object.keys(catchUp.counts).length === 0 || catchUp.since === 0) catchUp = null;
+    if (!screens.chat.hidden && openChat !== null) {
+      renderMessages(true);
+      renderConnBanner();
+    }
+    if (!screens.list.hidden) renderList();
+  }
+
+  function inReplay() {
+    return catchUp !== null && catchUp.until !== 0 && Date.now() < catchUp.until;
+  }
+
+  // How many messages arrived in this chat while away, while the banner may still show.
+  function caughtUpCount(key) {
+    if (catchUp === null || inReplay() || key === null || !catchUp.counts[key]) return 0;
+    const shown = catchUp.shown[key];
+    if (shown !== undefined && Date.now() - shown > CAUGHT_UP_MS) return 0;
+    return catchUp.counts[key];
+  }
+
+  function markCaughtUpShown(key) {
+    if (catchUp === null || catchUp.shown[key] !== undefined) return;
+    catchUp.shown[key] = Date.now();
+    setTimeout(() => { if (openChat === key) renderConnBanner(); }, CAUGHT_UP_MS + 50);
+  }
+
+  // The phone saves when it was last online, so a reload can still say "New since".
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && me !== null && !DEMO && connection === 'online') {
+      seenAt = Date.now();
+      saveSession();
+    }
+  });
 
   // ---------- Chats screen ----------
 
@@ -328,6 +563,10 @@
   }
 
   function showList() {
+    if (catchUp !== null && openChat !== null && catchUp.shown[openChat] !== undefined) {
+      delete catchUp.first[openChat]; // "New since" was seen: not shown again
+      delete catchUp.counts[openChat];
+    }
     openChat = null;
     closeSheets();
     showScreen('list');
@@ -359,7 +598,12 @@
         chatList.append(makeRow(conversation));
       }
     }
-    emptyList.hidden = all.length !== 0;
+    // Loading: placeholders until the server has answered and replayed;
+    // after that an empty list says "No chats yet".
+    const loading = all.length === 0 && !listSettled;
+    $('loading-list').hidden = !loading;
+    emptyList.hidden = all.length !== 0 || loading;
+    if (!emptyList.hidden) renderEmpty();
     document.title = (totalUnread > 0 ? '(' + totalUnread + ') ' : '') + 'lamma';
   }
 
@@ -370,6 +614,14 @@
     sent: '<svg class="tick-svg single" viewBox="0 0 7.6 6" aria-hidden="true"><path d="M1 3.2l1.8 1.8 3.8-4"/></svg>',
     delivered: '<svg class="tick-svg double" viewBox="0 0 14.6 6" aria-hidden="true"><path d="M1 3.2l1.8 1.8 3.8-4M8 3.2l1.8 1.8 3.8-4"/></svg>',
   };
+  // Fixed drawings from design/boards/States.dc.html (never user text).
+  const ICONS = {
+    wifiOff: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M3 3l18 18"></path></svg>',
+    retry: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v4h-4"></path></svg>',
+    pipe: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 4v16M12 4v16M18 4v16"></path></svg>',
+    json: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4c-2 0-3 1-3 3v2c0 1.5-1 3-2.5 3C5 12 6 13.5 6 15v2c0 2 1 3 3 3M15 4c2 0 3 1 3 3v2c0 1.5 1 3 2.5 3-1.5 0-2.5 1.5-2.5 3v2c0 2-1 3-3 3"></path></svg>',
+  };
+
   const TICK_LABELS = {
     sending: 'Sending',
     sent: 'Stored on the server',
@@ -440,6 +692,28 @@
     return row;
   }
 
+  // "No chats yet": points at who is here (with presence), otherwise at New chat.
+  function renderEmpty() {
+    const here = onlinePeople(Clock.now());
+    const action = $('empty-action');
+    if (FEATURES.presence && here.length > 0) {
+      $('empty-here').textContent = (here.length === 1 ? '1 person is' : here.length + ' people are') + ' on this network right now.';
+      action.textContent = 'Say hi to ' + here[0].name;
+      action.dataset.person = here[0].name;
+    } else {
+      $('empty-here').textContent = '';
+      action.textContent = 'New chat';
+      action.dataset.person = '';
+    }
+    $('empty-here').hidden = $('empty-here').textContent === '';
+  }
+
+  $('empty-action').addEventListener('click', (event) => {
+    const person = event.currentTarget.dataset.person;
+    if (person) openConversation(person, true);
+    else openNewChat('person');
+  });
+
   // "On this network": everyone known, online first in the order they joined.
   function renderOnlineRow() {
     if (!FEATURES.presence) return;
@@ -484,6 +758,7 @@
   $('tab-me').addEventListener('click', (event) => {
     event.preventDefault();
     meSheet.hidden = false;
+    hideMessageBanner();
   });
 
   // ---------- Sheets ----------
@@ -517,6 +792,7 @@
     showError(newChatError, null);
     setSheetMode(mode);
     newChatSheet.hidden = false;
+    hideMessageBanner();
     if (mode === 'person') newChatName.focus();
   }
 
@@ -610,9 +886,80 @@
       format = button.dataset.format;
       selectFormat($('me-format'), format);
       saveSession();
-      if (!DEMO) Net.setProtocol(format);
+      // "Now using Pipe. 1 waiting message was resent in Pipe." shows once the
+      // new connection is up, because that is when net.js resends them.
+      const note = { format: format, waiting: waitingEverywhere() };
+      if (DEMO) {
+        showFormatBanner(note);
+      } else {
+        switchNote = note;
+        Net.setProtocol(format);
+      }
       renderStatus();
     });
+  }
+
+  function sheetOpen() {
+    return !newChatSheet.hidden || !meSheet.hidden || !tripSheet.hidden;
+  }
+
+  function waitingEverywhere() {
+    let count = 0;
+    for (const conversation of ChatStore.listConversations()) {
+      count += conversation.messages.filter((m) => m.mine && m.status === 'sending').length;
+    }
+    return count;
+  }
+
+  // ---------- Glass banner at the top ----------
+
+  function showTopBanner(body) {
+    const banner = $('top-banner');
+    banner.replaceChildren(body);
+    banner.hidden = false;
+    clearTimeout(bannerTimer);
+    if (!DEMO) bannerTimer = setTimeout(() => { banner.hidden = true; }, BANNER_MS);
+  }
+
+  // "Now using Pipe. 1 waiting message was resent in Pipe. Your chats didn't change."
+  function showFormatBanner(note) {
+    const name = FORMAT_NAMES[note.format];
+    const body = make('div', 'banner-body format');
+    const tile = make('span', 'format-tile ' + note.format);
+    tile.setAttribute('aria-hidden', 'true');
+    tile.innerHTML = ICONS[note.format];
+    const text = make('div', 'banner-text');
+    text.append(make('strong', null, 'Now using ' + name + '.'), ' ');
+    if (note.waiting > 0) {
+      text.append(plural(note.waiting, 'waiting message was', 'waiting messages were') + ' resent in ' + name + '. ');
+    }
+    text.append("Your chats didn't change.");
+    body.append(tile, text);
+    showTopBanner(body);
+  }
+
+  // A sheet opening clears a message banner (a sheet is modal). "Now using
+  // Pipe" stays: it answers the switch made in the Me sheet.
+  function hideMessageBanner() {
+    const banner = $('top-banner');
+    if (banner.querySelector('button.banner-body') !== null) banner.hidden = true;
+  }
+
+  // A message in a chat that is not on screen: tap the banner to open that chat.
+  function showMessageBanner(key, message) {
+    const body = make('button', 'banner-body press');
+    body.type = 'button';
+    const avatar = make('span', 'avatar pick');
+    fillAvatar(avatar, key);
+    const text = make('span', 'banner-text');
+    text.append(make('strong', null, key), make('br'),
+      make('span', 'preview', message.text.replace(/`/g, '')));
+    body.append(avatar, text, make('span', 'banner-reply', 'Reply'));
+    body.addEventListener('click', () => {
+      $('top-banner').hidden = true;
+      openConversation(key, true);
+    });
+    showTopBanner(body);
   }
 
   // ---------- One conversation ----------
@@ -630,6 +977,8 @@
     renderChatHeader(conversation);
     composerText.placeholder = 'Message ' + shortName(key);
     showScreen('chat');
+    $('conn-banner').dataset.kind = '';
+    renderConnBanner();
     renderMessages();
   }
 
@@ -638,7 +987,8 @@
     const avatar = $('chat-avatar');
     avatar.className = 'avatar md' + (group ? ' group' : '');
     fillAvatar(avatar, conversation.key, conversation.createdBy);
-    const online = !group && isOnline(conversation.key);
+    // While this phone is offline, who else is online is unknown.
+    const online = !group && connection === 'online' && isOnline(conversation.key);
     if (FEATURES.presence && !group && !online) avatar.classList.add('away');
     if (online) avatar.append(make('span', 'presence'));
 
@@ -687,6 +1037,9 @@
     let lastDay = null;
     let last = null;          // the message before this one, on the same day
     let tipTarget = null;
+    const mineOnly = conversation.messages.filter((m) => m.mine);
+    const lastMine = mineOnly.length > 0 ? mineOnly[mineOnly.length - 1] : null;
+    const firstNew = catchUp !== null && !inReplay() ? catchUp.first[openChat] : undefined;
 
     for (const message of conversation.messages) {
       const day = Util.dayLabel(message.timestamp);
@@ -694,6 +1047,9 @@
         messageList.append(makeDayLabel(day, conversation, lastDay === null));
         lastDay = day;
         last = null;
+      }
+      if (message.id === firstNew) {
+        messageList.append(make('li', 'new-since', 'New since ' + Util.time(catchUp.since)));
       }
       const item = makeMessage(message, group);
       // Spacing, as in the boards: a group adds room when the talk switches
@@ -704,12 +1060,12 @@
         item.classList.add('pause');
       }
       messageList.append(item);
-      if (message.mine && message.waitingNote) {
-        messageList.append(make('li', 'bubble-note', message.waitingNote));
-      }
-      if (message.mine && message.status !== 'failed') tipTarget = item;
+      const noted = message.mine && appendNotes(message, message === lastMine && !group);
+      if (message.mine && message.status !== 'failed') tipTarget = noted ? null : item;
       last = message;
     }
+
+    renderConnBanner(); // "2 messages will send" follows the messages
 
     const showTip = !group && tipTarget !== null && !tipSeen();
     messageList.classList.toggle('has-tip', showTip);
@@ -719,6 +1075,67 @@
     } else {
       scrollToBottom();
     }
+  }
+
+  // The lines under one of my messages:
+  //  - Not sent: the server's reason in words (and "Did you mean ...?" in demo data);
+  //  - Waiting for the recipient: on my newest message, if the server stored it
+  //    because they were offline, with what ◷, ✓ and ✓✓ mean.
+  // Returns true if it added a note (the "Tap a message" tip then goes elsewhere).
+  function appendNotes(message, newest) {
+    if (message.status === 'failed') {
+      const reason = reasonInWords(message.reason);
+      if (reason === '') return false;
+      const note = make('li', 'bubble-note', reason);
+      if (message.suggest) {
+        const link = make('button', 'link-button', message.suggest);
+        link.type = 'button';
+        link.addEventListener('click', () => openConversation(message.suggest, true));
+        const ask = make('span', 'nowrap');
+        ask.append(link, '?');
+        note.append(' Did you mean ', ask);
+      }
+      messageList.append(note);
+      return true;
+    }
+    if (message.waitingNote) {
+      messageList.append(make('li', 'bubble-note', message.waitingNote));
+    } else if (newest && message.queued && message.status === 'sent') {
+      messageList.append(make('li', 'bubble-note',
+        message.to + ' was offline when you sent this. The server delivers it when their phone connects.'));
+    } else {
+      return false;
+    }
+    if (newest) messageList.append(makeTickLegend());
+    return true;
+  }
+
+  function makeTickLegend() {
+    const legend = make('li', 'inner tick-legend');
+    const rows = [['sending', 'Sending, not on the server yet'], ['sent', 'Stored on the server'],
+      ['delivered', 'Delivered to their phone']];
+    for (const [status, text] of rows) {
+      const row = make('div');
+      const tick = makeTick(status);
+      tick.removeAttribute('role');
+      tick.removeAttribute('aria-label');
+      row.append(tick, text);
+      legend.append(row);
+    }
+    return legend;
+  }
+
+  // The server's error texts (server/core.js), said in plain words.
+  function reasonInWords(text) {
+    if (!text) return '';
+    let match = /^Missing or empty field: (\w+)/.exec(text) || /^Missing field: (\w+)/.exec(text);
+    if (match) return 'The server turned it down: the "' + match[1] + '" field was missing.';
+    if (/^Unsupported type/.test(text)) return 'The server does not accept this kind of message.';
+    if (text === 'id already used by another user') {
+      return 'The server already has a message with this id from someone else, so it refused this one.';
+    }
+    if (text.startsWith('The ') || text.startsWith('Nobody ')) return text; // already in words
+    return 'The server said: ' + text;
   }
 
   // "Today" (or a date). In a group, the first day also says who made the group.
@@ -889,12 +1306,29 @@
 
     // The steps: what this phone measured, plus the server's times in full mode.
     const trip = FEATURES.tripDetails === 'full' ? message.trip : undefined;
-    const steps = [{ title: 'Sent from your phone', time: Util.timeExact(message.sentAt || message.timestamp) }];
+    const sentAt = message.sentAt || message.timestamp;
+    const steps = [{ title: 'Sent from your phone', time: Util.timeExact(sentAt) }];
     const storedMs = trip ? trip.storedMs : (message.ackedAt ? message.ackedAt - message.sentAt : null);
-    if (storedMs !== null) {
+    let footer = null;
+    if (message.duplicateAt || (trip && trip.duplicate)) {
+      // Sent twice, shown once: the first ack was lost, net.js sent the same
+      // message again (same id), and the server answered "duplicate".
+      // The phone does not know when the server stored it, why the ack was lost,
+      // or exactly when it resent; full mode has those from the server.
+      const twice = trip ? trip.duplicate : null;
+      if (twice) steps.push({ title: 'Stored on the server', time: Util.timeExact(twice.storedAt) });
+      steps.push({ title: twice ? 'Ack lost (' + twice.cause + ')' : 'Ack lost', warn: true });
+      steps.push({ title: 'No ack in 5 s, sent again', time: twice ? Util.timeExact(twice.resentAt) : '', warn: true });
+      steps.push({
+        title: 'Server already had it, acked again and ignored the copy',
+        time: Util.timeExact(twice ? twice.duplicateAt : message.duplicateAt),
+      });
+      footer = make('div', 'step-foot');
+      footer.append('Both tries carried the same id, ', make('span', 'mono', shortId(message.id)), ', so the server kept one.');
+    } else if (storedMs !== null) {
       steps.push({ title: 'Stored on the server', time: '+' + storedMs + ' ms', note: 'The server acked it, so your phone stopped resending.' });
     }
-    if (trip) {
+    if (trip && trip.pushedMs !== undefined) {
       steps.push({ title: 'Pushed to ' + message.to + '\'s phone', time: '+' + trip.pushedMs + ' ms', note: trip.pushedNote });
       steps.push({
         title: message.to + '\'s phone confirmed',
@@ -902,13 +1336,13 @@
         note: 'Delivered ' + (trip.pushedMs + trip.confirmedMs) + ' ms after the server stored it. This is when you see ✓✓.',
       });
     }
-    renderSteps(steps);
+    renderSteps(steps, footer);
 
     // "81 ms end to end. 139 bytes as JSON." (only the bytes without the server's times)
     const sentFormat = message.format || format;
     const summary = $('trip-summary');
     summary.replaceChildren();
-    if (trip) {
+    if (trip && trip.pushedMs !== undefined) {
       summary.append(make('strong', null, (trip.storedMs + trip.pushedMs + trip.confirmedMs) + ' ms'), ' end to end. ');
     }
     summary.append(make('strong', null, Util.byteLength(encoded(message, sentFormat)) + ' bytes'),
@@ -917,14 +1351,20 @@
     selectFormat($('wire-format'), sentFormat);
     renderWire(sentFormat);
     tripSheet.hidden = false;
+    hideMessageBanner();
   }
 
-  function renderSteps(steps) {
+  // "amr-1765309327410-13" -> "amr-…-13": who sent it and the counter.
+  function shortId(id) {
+    return id.replace(/^(.+)-\d+-(\d+)$/, '$1-…-$2');
+  }
+
+  function renderSteps(steps, footer) {
     const box = $('trip-steps');
     box.replaceChildren();
     steps.forEach((step, index) => {
       const last = index === steps.length - 1;
-      const row = make('div', last ? 'step last' : 'step');
+      const row = make('div', 'step' + (last ? ' last' : '') + (step.warn ? ' warn' : ''));
       const rail = make('div', 'step-rail');
       rail.append(make('span', 'step-dot'));
       if (!last) rail.append(make('span', 'step-line'));
@@ -936,6 +1376,7 @@
       row.append(rail, body);
       box.append(row);
     });
+    if (footer) box.append(footer);
   }
 
   // Splits an encoded Pipe line into its fields, keeping the escapes as they
@@ -1089,11 +1530,21 @@
   }
 
   function handleDeliver(message) {
-    const isOpen = openChat === message.from && document.visibilityState === 'visible';
+    const key = message.from;
+    const isOpen = openChat === key && document.visibilityState === 'visible';
     if (!ChatStore.addIncoming(message, isOpen)) {
       return; // already have it (replayed after a reconnect)
     }
-    if (openChat === message.from) {
+    // Replayed by the server after a reconnect: arrives just after the hello and
+    // was sent before it. A message sent after we connected is new, not replayed.
+    if (inReplay() && message.timestamp < catchUp.at) {
+      catchUp.counts[key] = (catchUp.counts[key] || 0) + 1;
+      if (catchUp.first[key] === undefined) catchUp.first[key] = message.id;
+    } else if (openChat !== key && screens.login.hidden && !sheetOpen()) {
+      // Not over a sheet: a sheet is modal, and the unread badge still counts it.
+      showMessageBanner(key, message);
+    }
+    if (openChat === key) {
       renderMessages(true); // keeps the user's place if they scrolled up to read older messages
     } else if (!screens.list.hidden) {
       renderList();
@@ -1108,7 +1559,19 @@
     if (typeof ack.text === 'string' && ack.text.startsWith('hello ')) {
       // hello was sent the moment the socket opened, so this is one round trip.
       if (onlineAt !== 0) rttMs = now - onlineAt;
-      renderStatus();
+      // The server now replays what waited for me. "New since" counts from the
+      // drop, or after a reload from when this phone was last online.
+      startCatchUp(downSince || seenAt);
+      downSince = 0;
+      seenAt = now;
+      saveSession();
+      if (loginPending) {
+        loginPending = false;
+        setLoginBusy(false);
+        showUnreachable(false);
+        enterApp();
+      }
+      renderConnection();
       return;
     }
     const message = ChatStore.findMessage(ack.id);
@@ -1124,6 +1587,10 @@
       if (status === 'sending') status = 'sent';
     }
     const extra = {};
+    if (ack.text === 'queued') extra.queued = true;     // recipient was offline: "Waiting for the recipient"
+    if (ack.text === 'duplicate' && !message.duplicateAt) {
+      extra.duplicateAt = now;                           // first ack lost, resent: "Sent twice, shown once"
+    }
     if (!message.ackedAt) {
       extra.ackedAt = now;
       // A first ack within the resend time is a fair round-trip measurement.
@@ -1132,7 +1599,7 @@
         if (!screens.list.hidden) renderStatus();
       }
     }
-    if (status !== message.status || extra.ackedAt) {
+    if (status !== message.status || Object.keys(extra).length > 0) {
       refreshBubble(ChatStore.updateStatus(ack.id, status, message.reason, extra));
     }
     if (!screens.list.hidden) renderList();
@@ -1165,7 +1632,8 @@
     const session = loadSession();
     if (session && typeof session.username === 'string' && checkName(session.username) === null) {
       loginFormat = session.format === 'pipe' ? 'pipe' : 'json';
-      startSession(session.username, loginFormat);
+      seenAt = typeof session.seenAt === 'number' ? session.seenAt : 0;
+      startSession(session.username, loginFormat, false);
     } else {
       history.replaceState(null, '', location.pathname);
       showLogin();
@@ -1175,6 +1643,10 @@
   // Demo mode: opens the screen named in ?screen=..., filled like the design.
   function startDemo() {
     const screen = DEMO.screen;
+    if (DEMO.states[screen]) {
+      startDemoState(DEMO.states[screen]);
+      return;
+    }
     if (screen === 'login') {
       loginName.value = DEMO.me;
       $('login-password').value = 'secret123';
@@ -1193,5 +1665,73 @@
       groupPicks = new Set(DEMO.newGroup.picked);
       renderPeoplePick();
     }
+  }
+
+  // Demo mode: one of the real-world states, set up the way the network would
+  // leave it, then drawn by the same functions the live app uses.
+  function startDemoState(state) {
+    tipDismissed = true; // the states are shown without the "Tap a message" tip
+    if (state.login) {
+      loginName.value = DEMO.me;
+      showLogin();
+      if (state.taken) {
+        selectTab($('tab-create'), $('tab-login'));
+        loginName.value = state.taken.name;
+        showNameTaken(state.taken.name, state.taken.suggestions);
+      } else {
+        showUnreachable(true);
+      }
+      return;
+    }
+    if (state.conversations) DEMO.conversations = state.conversations;
+    if (state.add) {
+      for (const key of Object.keys(state.add)) {
+        const messages = DEMO.conversations[key].messages;
+        messages.push(state.add[key]);
+        messages.sort((a, b) => a.timestamp - b.timestamp);
+      }
+    }
+    startSession(DEMO.me, state.format || DEMO.format);
+    if (state.loading) {
+      listSettled = false;
+      renderList();
+    }
+    if (state.net) {
+      connection = 'offline';
+      phoneOffline = state.net.phoneOffline === true;
+      netInfo = { attempt: state.net.attempt || 0, retryInMs: state.net.retryInMs || 0 };
+      downSince = Clock.now() - 60000;
+      retryAt = Clock.now() + netInfo.retryInMs;
+    }
+    if (state.caughtUpSince) {
+      const key = state.chat;
+      const messages = DEMO.conversations[key].messages;
+      catchUp = { since: state.caughtUpSince, until: 0, counts: { [key]: messages.length }, first: { [key]: messages[0].id }, shown: {} };
+    }
+    if (state.chat) openConversation(state.chat, true);
+    if (state.trip) openTrip(state.trip);
+    if (state.switched) showFormatBanner(state.switched);
+    if (state.banner) showMessageBanner(state.banner.from, { text: state.banner.text });
+  }
+
+  // "amr" is already taken: needs accounts on the server (Create account), so for
+  // now only demo mode shows it. Tapping a suggestion puts it in the field.
+  function showNameTaken(name, suggestions) {
+    loginName.classList.add('invalid');
+    showError($('name-error'), '"' + name + '" is already taken.');
+    const box = $('name-suggest');
+    box.replaceChildren();
+    for (const free of suggestions) {
+      const chip = make('button', 'press', free);
+      chip.type = 'button';
+      chip.addEventListener('click', () => {
+        loginName.value = free;
+        loginName.classList.remove('invalid');
+        showError($('name-error'), null);
+        box.hidden = true;
+      });
+      box.append(chip);
+    }
+    box.hidden = false;
   }
 })();

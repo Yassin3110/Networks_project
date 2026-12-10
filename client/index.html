@@ -76,6 +76,9 @@
 
       <label for="login-name" class="field-label">Username</label>
       <input id="login-name" class="field" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      <!-- "Username taken" (needs accounts): the error and free names to pick -->
+      <p id="name-error" class="form-error field-error" hidden></p>
+      <div id="name-suggest" class="suggest" hidden></div>
 
       <div data-feature="accounts">
         <label for="login-password" class="field-label tight">Password</label>
@@ -92,6 +95,16 @@
       </div>
 
       <p id="login-error" class="form-error" hidden></p>
+
+      <!-- "Server unreachable" (design/boards/States.dc.html): the first connect failed -->
+      <div id="login-unreachable" class="inner state-card" role="alert" hidden>
+        <div id="unreachable-title" class="state-title"></div>
+        <p class="state-text">Is this phone on the same Wi-Fi as the laptop? Some networks block phones from talking to each other. A phone hotspot works.</p>
+        <div class="state-actions">
+          <button type="button" id="unreachable-retry" class="tinted press btn-small">Try again</button>
+          <button type="button" class="press btn-small btn-plain" data-feature="demo">Change address</button>
+        </div>
+      </div>
       <button type="submit" id="login-submit" class="tinted press btn-main login-cta">Log in</button>
     </form>
 
@@ -121,7 +134,7 @@
       <div id="status-pill" class="status-pill" role="status">
         <span class="dot"></span>
         <strong id="status-word"></strong>
-        <span id="status-detail"></span>
+        <span id="status-detail" aria-live="off"></span>
         <svg data-feature="demo" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
       </div>
 
@@ -147,7 +160,19 @@
 
       <h2 class="section-title recent-title">Recent</h2>
       <div id="chat-list" class="card list"></div>
-      <p id="empty-list" class="empty" hidden>No chats yet</p>
+      <!-- Loading: placeholders until the server has answered and replayed -->
+      <div id="loading-list" class="card panel skeleton" aria-label="Loading chats" hidden>
+        <div class="skel-row"><span class="skel-avatar"></span><span class="skel-lines"><span class="skel-line"></span><span class="skel-line second"></span></span></div>
+        <div class="skel-row"><span class="skel-avatar"></span><span class="skel-lines"><span class="skel-line"></span><span class="skel-line second"></span></span></div>
+        <div class="skel-row"><span class="skel-avatar"></span><span class="skel-lines"><span class="skel-line"></span><span class="skel-line second"></span></span></div>
+      </div>
+      <!-- No chats yet -->
+      <div id="empty-list" class="card panel empty-card" hidden>
+        <svg width="56" height="48" viewBox="0 0 64 56" aria-hidden="true"><path class="fill-yellow" d="M10 6h40c5 0 9 4 9 9v18c0 5-4 9-9 9H28l-12 10V42h-6c-5 0-9-4-9-9V15c0-5 4-9 9-9z"></path><circle class="fill-ink" cx="22" cy="21" r="3"></circle><circle class="fill-ink" cx="38" cy="21" r="3"></circle><path class="stroke-ink" d="M22 29c4 4 12 4 16 0" stroke-width="3" fill="none" stroke-linecap="round"></path></svg>
+        <div class="empty-title">No chats yet</div>
+        <p id="empty-here" class="empty-text" data-feature="presence"></p>
+        <button type="button" id="empty-action" class="tinted press btn-small"></button>
+      </div>
     </div>
 
     <!-- Tab bar: one glass container -->
@@ -238,6 +263,9 @@
       </button>
     </header>
 
+    <!-- Offline, Reconnecting or Caught up (design/boards/States.dc.html) -->
+    <div id="conn-banner" class="state-banner" role="status" hidden></div>
+
     <ol id="message-list" class="message-list"></ol>
 
     <form id="composer" class="glass composer" autocomplete="off">
@@ -276,6 +304,9 @@
       </div>
     </div>
   </section>
+
+  <!-- Glass banner at the top: a message in another chat, or the format switched -->
+  <div id="top-banner" class="glass top-banner" role="status" hidden></div>
 
   <!-- Small pop-up note for errors from the server -->
   <div id="toast" class="glass toast" role="status" hidden></div>
