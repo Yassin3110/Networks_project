@@ -3,6 +3,11 @@
   const MAX_RETRY_MS = 10000;
 
   let username = null;
+  let password = null;      // kept in memory only, sent in every hello ("log in")
+  let registerFirst = false; // Create account: send "register" and wait for its ack before the hello
+  let helloId = null;       // id of the hello (or register) waiting for its answer
+  let loggedIn = false;     // true once the server acked our hello on this connection
+  let stopped = false;      // true after a wrong password: no more reconnecting
   let format = 'json';
   let socket = null;
   let messageListener = () => {};
@@ -18,10 +23,27 @@
     return format === 'pipe' ? window.PipeProtocol : window.JsonProtocol;
   }
 
-  function connect(name, chosenFormat) {
+  // connect("alice", "json", "password123") logs in. options.register = true
+  // first creates the account (Create account), then logs in.
+  function connect(name, chosenFormat, secret, options) {
     username = name;
+    password = secret;
+    registerFirst = !!(options && options.register);
+    stopped = false;
     format = chosenFormat === 'pipe' ? 'pipe' : 'json';
     openSocket();
+  }
+
+  // Stops for good (wrong password, account taken): closes the socket, no retries.
+  function stop() {
+    stopped = true;
+    loggedIn = false;
+    clearTimeout(retryTimer);
+    if (socket !== null) {
+      socket.onclose = null;
+      socket.close();
+      socket = null;
+    }
   }
 
   // send("ali", "hi") sends to one person; send(null, "hi", "Team 4") sends to a
@@ -48,6 +70,19 @@
     });
   }
 
+  // Asks the server for a chat's past messages: history("bob") or history(null, "Team 4").
+  // The answer comes to onMessage as one message of type "history" (info.kind "history").
+  function history(to, group) {
+    const message = { type: 'history', id: makeId(), from: username };
+    if (group) {
+      message.group = group;
+    } else {
+      message.to = to;
+    }
+    message.timestamp = Date.now();
+    return queue(message);
+  }
+
   // Puts a message in the outbox and sends it now if connected. Returns its id.
   function queue(message) {
     outbox.set(message.id, { message: message, sentAt: 0, tries: 0 });
@@ -71,7 +106,9 @@
   }
 
   function openSocket() {
+    if (stopped) return;
     clearTimeout(retryTimer);
+    loggedIn = false;
     if (socket !== null) {
       socket.onclose = null;
       socket.close();
@@ -89,11 +126,19 @@
     retryDelay = 1000;
     attempt = 0;
     s.wasOpen = true;
-    s.send(protocol().encode({ type: 'hello', id: makeId(), from: username, timestamp: Date.now() }));
-    setStatus('online', { attempt: 0, retryInMs: 0 });
-    for (const id of outbox.keys()) {
-      transmit(id);
+    if (registerFirst) {
+      sendAuth(s, 'register');
+    } else {
+      sendAuth(s, 'hello');
     }
+    setStatus('online', { attempt: 0, retryInMs: 0 });
+    // The outbox waits for the hello ack: before it the server refuses everything.
+  }
+
+  // Sends "register" or "hello" ("log in") with the password in text.
+  function sendAuth(s, type) {
+    helloId = makeId();
+    s.send(protocol().encode({ type: type, id: helloId, from: username, timestamp: Date.now(), text: password }));
   }
 
   function handleIncoming(s, event) {
@@ -103,10 +148,28 @@
 
     // The second argument says how many times we sent it: more than 1 means a
     // resend, so an earlier copy may already have reached the server.
-    if (message.type === 'ack' || message.type === 'error') {
+    // The answer to our register or hello. info.kind says which.
+    if ((message.type === 'ack' || message.type === 'error') && message.id === helloId && helloId !== null) {
+      const kind = registerFirst ? 'register' : 'hello';
+      helloId = null;
+      if (message.type === 'error') {
+        stop(); // a wrong password or a taken name will not fix itself by retrying
+      } else if (kind === 'register') {
+        registerFirst = false; // the account exists now; from here on, only log in
+        sendAuth(s, 'hello');
+      } else {
+        loggedIn = true;
+        for (const id of outbox.keys()) {
+          transmit(id);
+        }
+      }
+      messageListener(message, { kind: kind, tries: 1 });
+      return;
+    }
+    if (message.type === 'ack' || message.type === 'error' || message.type === 'history') {
       const entry = outbox.get(message.id);
       outbox.delete(message.id);
-      messageListener(message, { tries: entry ? entry.tries : 0 });
+      messageListener(message, { kind: message.type, tries: entry ? entry.tries : 0 });
       return;
     }
     if (message.type === 'deliver') {
@@ -120,7 +183,8 @@
   // A socket that opened and then dropped is not a failed try; one that never
   // opened is. The status says which try failed and when the next one starts.
   function handleClose(s) {
-    if (s !== socket) return;
+    if (s !== socket || stopped) return;
+    loggedIn = false;
     attempt = s.wasOpen ? 0 : attempt + 1;
     const retryInMs = retryDelay;
     scheduleReconnect();
@@ -135,7 +199,7 @@
 
   function transmit(id) {
     const entry = outbox.get(id);
-    if (entry === undefined || socket === null || socket.readyState !== WebSocket.OPEN) return;
+    if (entry === undefined || !loggedIn || socket === null || socket.readyState !== WebSocket.OPEN) return;
     socket.send(protocol().encode(entry.message));
     entry.sentAt = Date.now();
     entry.tries++;
@@ -163,12 +227,12 @@
 
   setInterval(resendStale, 1000);
   window.addEventListener('online', () => {
-    if (username !== null && (socket === null || socket.readyState !== WebSocket.OPEN)) {
+    if (username !== null && !stopped && (socket === null || socket.readyState !== WebSocket.OPEN)) {
       retryDelay = 1000;
       attempt = 0;
       openSocket();
     }
   });
 
-  window.Net = { connect, send, createGroup, onMessage, onStatus, setProtocol };
+  window.Net = { connect, stop, send, createGroup, history, onMessage, onStatus, setProtocol };
 })();
