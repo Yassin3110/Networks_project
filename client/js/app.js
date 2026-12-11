@@ -62,6 +62,8 @@
   const historyRequests = new Map();
   let format = 'json';        // current wire format: "json" or "pipe"
   let loginFormat = 'json';   // the format picked on the log in screen
+  let transport = 'ws';       // "ws" (WebSocket) or "poll" (long polling, JSON only)
+  let loginTransport = 'ws';  // the connection picked on the log in screen
   let connection = 'offline'; // last status from net.js: "connecting", "online", "offline"
   let everOnline = false;     // true after the first successful connect
   let onlineAt = 0;           // when the socket opened (hello was sent right then)
@@ -147,6 +149,19 @@
     }
   }
 
+  // Shows which connection is picked, and turns Pipe off while long polling
+  // is on (the server's long polling speaks JSON only), with the line saying why.
+  function selectTransport(prefix, value) {
+    for (const button of $(prefix + '-transport').querySelectorAll('button')) {
+      const on = button.dataset.transport === value;
+      button.className = on ? 'thumb' : 'off';
+      button.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    const pipe = $(prefix + '-format').querySelector('[data-format="pipe"]');
+    pipe.disabled = value === 'poll';
+    $(prefix + '-pipe-note').hidden = value !== 'poll';
+  }
+
   // Same for a two-button track whose buttons use aria-pressed (tabs).
   function selectTab(onButton, offButton) {
     onButton.className = 'thumb';
@@ -170,7 +185,7 @@
   function saveSession() {
     if (DEMO || me === null) return; // logged out: never write the session back
     try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ username: me, format: format, seenAt: seenAt }));
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ username: me, format: format, transport: transport, seenAt: seenAt }));
     } catch (err) { /* storage blocked: we just won't auto-login next time */ }
   }
 
@@ -266,6 +281,17 @@
     });
   }
 
+  for (const button of $('login-transport').querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      loginTransport = button.dataset.transport;
+      if (loginTransport === 'poll') {
+        loginFormat = 'json';
+        selectFormat($('login-format'), loginFormat);
+      }
+      selectTransport('login', loginTransport);
+    });
+  }
+
   // Log in / Create account tabs. Create account sends "register" first, then logs in.
   let creating = false;
   function submitWord() {
@@ -333,7 +359,7 @@
       showError($('password-error'), passwordProblem);
     }
     if (nameProblem === null && passwordProblem === null) {
-      startSession(name, loginFormat, true, { password: secret, register: creating });
+      startSession(name, loginFormat, true, { password: secret, register: creating, transport: loginTransport });
     }
   });
 
@@ -397,14 +423,13 @@
     reconnectNow();
   });
 
-  // net.js has no "reconnect now"; switching to the same format reopens the
-  // socket at once, which is the same thing.
   function reconnectNow() {
-    Net.setProtocol(format);
+    Net.reconnect();
   }
 
   function showLogin() {
     selectFormat($('login-format'), loginFormat);
+    selectTransport('login', loginTransport);
     renderLoginHere();
     showScreen('login');
   }
@@ -418,9 +443,11 @@
   function startSession(username, chosenFormat, fresh, auth) {
     me = username;
     password = auth ? auth.password : null;
-    format = chosenFormat === 'pipe' ? 'pipe' : 'json';
+    transport = auth && auth.transport === 'poll' ? 'poll' : 'ws';
+    format = chosenFormat === 'pipe' && transport === 'ws' ? 'pipe' : 'json';
     $('me-name').textContent = me;
     selectFormat($('me-format'), format);
+    selectTransport('me', transport);
 
     if (DEMO) {
       ChatStore.loadMemory(DEMO.conversations);
@@ -443,7 +470,7 @@
     }
     // net.js sends "hello" with the password (after "register" for a new account);
     // the server then replays anything I missed.
-    Net.connect(me, format, password, { register: !!(auth && auth.register) });
+    Net.connect(me, format, password, { register: !!(auth && auth.register), transport: transport });
     if (!fresh) enterApp();
   }
 
@@ -486,7 +513,8 @@
     let detail = '';
     if (online) {
       word = 'Online';
-      detail = (rttMs !== null ? rttMs + ' ms to the server, ' : '') + 'sending ' + FORMAT_NAMES[format];
+      detail = (rttMs !== null ? rttMs + ' ms to the server, ' : '') + 'sending ' + FORMAT_NAMES[format]
+        + (transport === 'poll' ? ' by long polling' : '');
     } else if (view !== null && view.kind === 'offline') {
       word = 'You\'re offline.';
     } else if (view !== null) {
@@ -507,7 +535,7 @@
     netInfo = info || { attempt: 0, retryInMs: 0 };
     const now = Date.now();
     if (status === 'online') {
-      onlineAt = now;
+      onlineAt = netInfo.since || now; // long polling: when the hello left
       everOnline = true;
     } else if (connection === 'online') {
       downSince = now;           // the connection just dropped
@@ -1075,6 +1103,23 @@
         switchNote = note;
         Net.setProtocol(format);
       }
+      renderStatus();
+    });
+  }
+
+  // Switching the connection logs in again over the other transport; waiting
+  // messages are resent over it. Long polling sends JSON, so Pipe goes off.
+  for (const button of $('me-transport').querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      if (button.dataset.transport === transport) return;
+      transport = button.dataset.transport;
+      if (transport === 'poll' && format === 'pipe') {
+        format = 'json';
+        selectFormat($('me-format'), format);
+      }
+      selectTransport('me', transport);
+      saveSession();
+      if (!DEMO) Net.setTransport(transport);
       renderStatus();
     });
   }
@@ -1985,11 +2030,14 @@
     const session = loadSession();
     const known = session && typeof session.username === 'string' && checkName(session.username) === null;
     const saved = known ? loadPassword(session.username) : null;
-    if (known) loginFormat = session.format === 'pipe' ? 'pipe' : 'json';
+    if (known) {
+      loginTransport = session.transport === 'poll' ? 'poll' : 'ws';
+      loginFormat = session.format === 'pipe' && loginTransport === 'ws' ? 'pipe' : 'json';
+    }
     if (known && saved !== null) {
       // A reload in the same tab: log in again by itself.
       seenAt = typeof session.seenAt === 'number' ? session.seenAt : 0;
-      startSession(session.username, loginFormat, false, { password: saved });
+      startSession(session.username, loginFormat, false, { password: saved, transport: loginTransport });
     } else if (known) {
       // The app was closed: the name is filled in, the password is asked again.
       history.replaceState(null, '', location.pathname);

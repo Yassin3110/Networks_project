@@ -94,6 +94,14 @@
         </div>
         <span class="format-hint">Change it any time</span>
       </div>
+      <div class="format-row">
+        <span class="format-label">Connection</span>
+        <div class="track small" role="radiogroup" aria-label="Connection" id="login-transport">
+          <button type="button" role="radio" aria-checked="true" class="thumb" data-transport="ws">WebSocket</button>
+          <button type="button" role="radio" aria-checked="false" class="off" data-transport="poll">Long polling</button>
+        </div>
+      </div>
+      <p class="pipe-note" id="login-pipe-note" hidden>Long polling sends JSON only, so Pipe is off.</p>
 
       <p id="login-error" class="form-error" hidden></p>
 
@@ -252,6 +260,14 @@
             <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
           </div>
         </div>
+        <div class="format-row">
+          <span class="format-label">Connection</span>
+          <div class="track small" role="radiogroup" aria-label="Connection" id="me-transport">
+            <button type="button" role="radio" aria-checked="true" class="thumb" data-transport="ws">WebSocket</button>
+            <button type="button" role="radio" aria-checked="false" class="off" data-transport="poll">Long polling</button>
+          </div>
+        </div>
+        <p class="pipe-note" id="me-pipe-note" hidden>Long polling sends JSON only, so Pipe is off.</p>
         <button type="button" id="logout-button" class="chip-off press btn-main btn-quiet">Log out</button>
       </div>
     </div>
