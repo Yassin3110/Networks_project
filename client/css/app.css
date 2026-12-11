@@ -315,6 +315,11 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 .format-label { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .format-hint { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.format-row + .format-row { margin-top: 10px; }
+/* Pipe while Long polling is on: not a choice, and one line under it says why. */
+.track.small > button:disabled { color: var(--text-2); cursor: not-allowed; }
+.track.small > button:disabled .dot { opacity: 0.4; }
+.pipe-note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 
 /* Filter chip: .thumb when selected, .chip-off otherwise. */
 .chip {
