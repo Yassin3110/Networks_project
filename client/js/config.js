@@ -7,7 +7,7 @@
 // switch them all on for /?demo=1, so the screens can be compared with the design.
 //
 //   groups       group chats and "New group"          (on: core.js routes groups and create-group)
-//   accounts     password, Create account             (needs the db/ layer in the server)
+//   accounts     password, Create account             (on: register and hello with a password)
 //   presence     who is online right now              (needs presence messages)
 //   tripDetails  "basic": only what this phone measures (sent, server ack)
 //                "full":  every step, with the server's own times
@@ -17,7 +17,7 @@
 
 window.FEATURES = {
   groups: true,
-  accounts: false,
+  accounts: true,
   presence: false,
   tripDetails: 'basic',
   serverStats: false,

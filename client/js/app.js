@@ -56,6 +56,10 @@
   // ---------- State ----------
 
   let me = null;              // my username once logged in
+  let password = null;        // my password, in memory only (see savePassword)
+  const MIN_PASSWORD = 6;     // the server's rule (db/accounts.js)
+  // "history" requests waiting for their answer: id -> chat key. (Java: HashMap)
+  const historyRequests = new Map();
   let format = 'json';        // current wire format: "json" or "pipe"
   let loginFormat = 'json';   // the format picked on the log in screen
   let connection = 'offline'; // last status from net.js: "connecting", "online", "offline"
@@ -103,8 +107,15 @@
     }
   }
 
-  // Returns an error text, or null if the name is acceptable.
+  // Returns an error text, or null if the name is acceptable. The server refuses
+  // commas and spaces at either end, so those get their own words.
   function checkName(name) {
+    if (name !== '' && name !== name.trim()) {
+      return 'No spaces at the start or end of a username.';
+    }
+    if (name.includes(',')) {
+      return 'A username cannot have a comma.';
+    }
     if (!NAME_PATTERN.test(name)) {
       return 'Use 1-20 letters, digits, _ - or .';
     }
@@ -161,6 +172,31 @@
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify({ username: me, format: format, seenAt: seenAt }));
     } catch (err) { /* storage blocked: we just won't auto-login next time */ }
+  }
+
+  // The password stays in memory (password) and in sessionStorage, which the
+  // browser forgets when the tab closes: a reload logs in again by itself,
+  // reopening the app asks for the password. Never in localStorage.
+  const PASSWORD_KEY = 'lamma:password';
+
+  function savePassword() {
+    try {
+      sessionStorage.setItem(PASSWORD_KEY, JSON.stringify({ username: me, password: password }));
+    } catch (err) { /* blocked: the next reload asks for the password */ }
+  }
+
+  function loadPassword(username) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(PASSWORD_KEY));
+      return saved && saved.username === username && typeof saved.password === 'string' ? saved.password : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function forgetPassword() {
+    password = null;
+    try { sessionStorage.removeItem(PASSWORD_KEY); } catch (err) { /* ignore */ }
   }
 
   function loadSession() {
@@ -230,14 +266,32 @@
     });
   }
 
-  // Log in / Create account tabs (only with accounts). Only the button text changes for now.
+  // Log in / Create account tabs. Create account sends "register" first, then logs in.
+  let creating = false;
+  function submitWord() {
+    return creating ? 'Join the lamma' : 'Log in';
+  }
+  function clearLoginErrors() {
+    showError(loginError, null);
+    showError($('name-error'), null);
+    showError($('password-error'), null);
+    loginName.classList.remove('invalid');
+    $('login-password').classList.remove('invalid');
+    $('name-suggest').hidden = true;
+  }
   $('tab-login').addEventListener('click', () => {
     selectTab($('tab-login'), $('tab-create'));
-    $('login-submit').textContent = 'Log in';
+    creating = false;
+    $('login-password').autocomplete = 'current-password';
+    $('login-submit').textContent = submitWord();
+    clearLoginErrors();
   });
   $('tab-create').addEventListener('click', () => {
     selectTab($('tab-create'), $('tab-login'));
-    $('login-submit').textContent = 'Join the lamma';
+    creating = true;
+    $('login-password').autocomplete = 'new-password';
+    $('login-submit').textContent = submitWord();
+    clearLoginErrors();
   });
 
   // "3 people are here": who was online when this phone opened the log in screen.
@@ -258,13 +312,28 @@
     $('login-here-names').textContent = Util.listNames(names) + (names.length === 1 ? ' is online now' : ' are online now');
   }
 
+  // Checks the name and password here first, with the server's own rules,
+  // so the common mistakes never need a round trip.
   loginForm.addEventListener('submit', (event) => {
     event.preventDefault(); // stop the browser from reloading the page
-    const name = loginName.value.trim();
-    const problem = checkName(name);
-    showError(loginError, problem);
-    if (problem === null) {
-      startSession(name, loginFormat, true);
+    if (DEMO) return;
+    clearLoginErrors();
+    const name = loginName.value; // not trimmed: the server refuses spaces at the ends
+    const secret = $('login-password').value;
+    const nameProblem = checkName(name);
+    let passwordProblem = null;
+    if (secret === '') passwordProblem = 'Type your password.';
+    else if (creating && secret.length < MIN_PASSWORD) passwordProblem = 'Use at least ' + MIN_PASSWORD + ' characters.';
+    if (nameProblem !== null) {
+      loginName.classList.add('invalid');
+      showError($('name-error'), nameProblem);
+    }
+    if (passwordProblem !== null) {
+      $('login-password').classList.add('invalid');
+      showError($('password-error'), passwordProblem);
+    }
+    if (nameProblem === null && passwordProblem === null) {
+      startSession(name, loginFormat, true, { password: secret, register: creating });
     }
   });
 
@@ -272,7 +341,46 @@
   function setLoginBusy(busy) {
     const button = $('login-submit');
     button.disabled = busy;
-    button.textContent = busy ? 'Connecting…' : 'Log in';
+    button.textContent = busy ? 'Connecting…' : submitWord();
+  }
+
+  // The server said no to register or hello. Back to Log in (also from inside
+  // the app, e.g. after a reload with a password changed elsewhere), with the
+  // reason next to the field it is about. net.js has stopped reconnecting.
+  function handleAuthError(error) {
+    const name = me;
+    const text = error.text || '';
+    loginPending = false;
+    forgetPassword();
+    me = null;
+    loginName.value = name;
+    $('login-password').value = '';
+    setLoginBusy(false);
+    showUnreachable(false);
+    if (screens.login.hidden) {
+      closeSheets();
+      history.replaceState(null, '', location.pathname);
+      showLogin();
+    }
+    clearLoginErrors();
+    if (text === 'username already taken') {
+      loginName.classList.add('invalid');
+      showError($('name-error'), '"' + name + '" is already taken.'); // the board's words
+    } else if (/^password must be at least (\d+) characters$/.test(text)) {
+      $('login-password').classList.add('invalid');
+      showError($('password-error'), 'Use at least ' + /\d+/.exec(text)[0] + ' characters.');
+    } else if (text === 'invalid username or password') {
+      $('login-password').classList.add('invalid');
+      showError(loginError, 'Wrong username or password.');
+    } else if (/^A username may not contain commas/.test(text)) {
+      loginName.classList.add('invalid');
+      showError($('name-error'), 'No commas, and no spaces at the start or end.');
+    } else if (text === 'username and password are required') {
+      showError(loginError, 'Type a username and a password.');
+    } else {
+      showError(loginError, reasonInWords(text));
+    }
+    if ($('password-error').hidden && $('name-error').hidden) $('login-password').focus();
   }
 
   // "Can't reach 192.168.1.8:3000": the first connect failed. net.js keeps
@@ -306,8 +414,10 @@
   // fresh = true: typed on the Log in screen, so wait there for the server.
   // Otherwise (a saved session after a reload) go straight to the chats, which
   // work offline; the connection states show what the network is doing.
-  function startSession(username, chosenFormat, fresh) {
+  // auth: { password, register }. register = true creates the account first.
+  function startSession(username, chosenFormat, fresh, auth) {
     me = username;
+    password = auth ? auth.password : null;
     format = chosenFormat === 'pipe' ? 'pipe' : 'json';
     $('me-name').textContent = me;
     selectFormat($('me-format'), format);
@@ -331,7 +441,9 @@
       setLoginBusy(true);
       showUnreachable(false);
     }
-    Net.connect(me, format); // net.js sends "hello"; the server then replays anything I missed
+    // net.js sends "hello" with the password (after "register" for a new account);
+    // the server then replays anything I missed.
+    Net.connect(me, format, password, { register: !!(auth && auth.register) });
     if (!fresh) enterApp();
   }
 
@@ -358,6 +470,7 @@
       return;
     }
     me = null; // nothing may save the session again while the page unloads
+    forgetPassword();
     try { localStorage.removeItem(SESSION_KEY); } catch (err) { /* ignore */ }
     history.replaceState(null, '', location.pathname);
     location.reload();
@@ -1050,6 +1163,70 @@
     $('conn-banner').dataset.kind = '';
     renderConnBanner();
     renderMessages();
+    requestHistory(key);
+  }
+
+  // ---------- History ----------
+
+  // Asks the server for this chat's past messages, so a second phone (or a
+  // cleared browser) sees the whole chat. The answer arrives in handleHistory.
+  function requestHistory(key) {
+    if (DEMO || me === null) return;
+    const id = ChatStore.isGroupKey(key)
+      ? Net.history(null, ChatStore.titleOf(key))
+      : Net.history(key);
+    historyRequests.set(id, key);
+  }
+
+  // The answer: one "history" message whose text is a JSON list, oldest first.
+  // Messages already on this phone are skipped (same id); the rest go in by time.
+  function handleHistory(answer) {
+    const key = historyRequests.get(answer.id);
+    historyRequests.delete(answer.id);
+    if (key === undefined) return;
+    let list;
+    try {
+      list = JSON.parse(answer.text);
+    } catch (err) {
+      return; // not a list: keep what we have
+    }
+    if (!Array.isArray(list)) return;
+    const incoming = [];
+    for (const item of list) {
+      if (!item || typeof item.id !== 'string' || typeof item.text !== 'string') continue;
+      const message = {
+        id: item.id, from: item.from, to: item.to, group: item.group,
+        text: item.text, timestamp: Number(item.timestamp) || 0, mine: item.from === me,
+      };
+      if (message.mine) {
+        message.status = 'sent'; // stored on the server; whether it reached them is not in the history
+        message.sentAt = message.timestamp;
+      }
+      // The first message of a group is "<name> created the group with ...".
+      const conversation = ChatStore.ensureConversation(key);
+      if (ChatStore.isGroupKey(key) && !conversation.createdBy && incoming.length === 0
+          && message.text.startsWith(message.from + ' created the group with ')) {
+        const members = message.text.slice((message.from + ' created the group with ').length)
+          .split(',').map((name) => name.trim()).filter((name) => name !== '');
+        if (members.includes(message.from)) {
+          ChatStore.setGroupInfo(key, message.from, members);
+          message.system = true;
+        }
+      }
+      incoming.push(message);
+    }
+    if (ChatStore.mergeHistory(key, incoming) === 0) return;
+    if (openChat === key && !screens.chat.hidden) {
+      // Keep the reader where they were: same distance from the bottom.
+      const fromBottom = messageList.scrollHeight - messageList.scrollTop;
+      const nearBottom = isNearBottom();
+      renderChatHeader(ChatStore.ensureConversation(key));
+      renderMessages(true);
+      if (!nearBottom) messageList.scrollTop = messageList.scrollHeight - fromBottom;
+      else scrollToBottom();
+    } else if (!screens.list.hidden) {
+      renderList();
+    }
   }
 
   function renderChatHeader(conversation) {
@@ -1639,7 +1816,15 @@
   // net.js calls this for every ack, error and deliver it receives.
   // info.tries: how many times net.js sent the message this ack or error answers.
   function handleNetMessage(message, info) {
-    if (message.type === 'deliver') {
+    const kind = info ? info.kind : message.type;
+    if (kind === 'register' || kind === 'hello') {
+      if (message.type === 'error') handleAuthError(message);
+      else if (kind === 'hello') handleAck(message);
+      return; // a "registered" ack needs nothing: net.js logs in next
+    }
+    if (message.type === 'history') {
+      handleHistory(message);
+    } else if (message.type === 'deliver') {
       handleDeliver(message);
     } else if (pendingGroups.has(message.id)) {
       handleGroupAnswer(message, info || { tries: 0 });
@@ -1693,6 +1878,7 @@
       downSince = 0;
       seenAt = now;
       saveSession();
+      savePassword(); // the password worked: a reload in this tab may reuse it
       if (loginPending) {
         loginPending = false;
         setLoginBusy(false);
@@ -1797,10 +1983,19 @@
     startDemo();
   } else {
     const session = loadSession();
-    if (session && typeof session.username === 'string' && checkName(session.username) === null) {
-      loginFormat = session.format === 'pipe' ? 'pipe' : 'json';
+    const known = session && typeof session.username === 'string' && checkName(session.username) === null;
+    const saved = known ? loadPassword(session.username) : null;
+    if (known) loginFormat = session.format === 'pipe' ? 'pipe' : 'json';
+    if (known && saved !== null) {
+      // A reload in the same tab: log in again by itself.
       seenAt = typeof session.seenAt === 'number' ? session.seenAt : 0;
-      startSession(session.username, loginFormat, false);
+      startSession(session.username, loginFormat, false, { password: saved });
+    } else if (known) {
+      // The app was closed: the name is filled in, the password is asked again.
+      history.replaceState(null, '', location.pathname);
+      loginName.value = session.username;
+      showLogin();
+      $('login-password').focus();
     } else {
       history.replaceState(null, '', location.pathname);
       showLogin();

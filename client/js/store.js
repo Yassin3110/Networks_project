@@ -219,6 +219,24 @@
     return conversations[key].messages.find((m) => m.id === id) || null;
   }
 
+  // Adds the messages of a "history" answer that this phone does not have yet
+  // (matched by id), then puts the chat back in time order. Returns how many were new.
+  function mergeHistory(key, messages) {
+    const conversation = ensureConversation(key);
+    let added = 0;
+    for (const message of messages) {
+      if (hasMessage(message.id)) continue;
+      conversation.messages.push(message);
+      idToKey[message.id] = key;
+      added++;
+    }
+    if (added > 0) {
+      conversation.messages.sort((a, b) => a.timestamp - b.timestamp);
+      save();
+    }
+    return added;
+  }
+
   // Remembers who made a group and who is in it (read from the "created the group" message).
   function setGroupInfo(key, createdBy, members) {
     const conversation = ensureConversation(key);
@@ -228,6 +246,7 @@
   }
 
   window.ChatStore = {
+    mergeHistory,
     setGroupInfo,
     groupKey,
     isGroupKey,
