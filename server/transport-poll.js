@@ -29,11 +29,12 @@ const SWEEP_MS = 10000;          // how often we look for offline users
 const MAX_BODY_BYTES = 64 * 1024; // refuse POST bodies bigger than 64 KB
 
 // token -> the polling state of ONE device (one login):
-// { token, username, waiting, timer, lastSeen, send }
+// { token, username, waiting, timer, lastSeen, send, address, since }
 //   waiting  = the held response object (res), or null if no request is waiting
 //   timer    = the 25-second timeout of the waiting request
 //   lastSeen = time (ms) of the device's last poll activity
 //   send     = the send function we register in core.js for this device
+//   address  = the device's IP address, and since = its first poll (for the phone list)
 // Keyed by token, not username: a user polling from two phones has two
 // entries, so the two phones never end each other's held request.
 const pollDevices = new Map();
@@ -57,7 +58,10 @@ function sendJson(res, status, body) {
 function getPollDevice(token, username) {
   let state = pollDevices.get(token);
   if (state === undefined) {
-    state = { token: token, username: username, waiting: null, timer: null, lastSeen: Date.now(), send: null };
+    state = {
+      token: token, username: username, waiting: null, timer: null, lastSeen: Date.now(), send: null,
+      address: '', since: Date.now(),
+    };
     // The core calls this to push a message to this device.
     state.send = (message) => pushToPoller(state, message);
     pollDevices.set(token, state);
@@ -127,7 +131,7 @@ function sendNotLoggedIn(res, id) {
 
 // ---------- GET /poll ----------
 
-function handlePoll(res, url) {
+function handlePoll(req, res, url) {
   const username = url.searchParams.get('user');
   if (!username) {
     sendJson(res, 400, core.makeError(null, null, 'Missing "user" parameter'));
@@ -138,6 +142,7 @@ function handlePoll(res, url) {
     return;
   }
   const state = getPollDevice(url.searchParams.get('token'), username);
+  state.address = String(req.socket.remoteAddress || '').replace(/^::ffff:/, ''); // "::ffff:1.2.3.4" -> "1.2.3.4"
   core.registerUser(username, state.send); // polling = being online
   state.lastSeen = Date.now();
 
@@ -206,7 +211,7 @@ function handleRequest(req, res) {
   if (url.pathname === '/send' && req.method === 'POST') {
     handleSend(req, res, url);
   } else if (url.pathname === '/poll' && req.method === 'GET') {
-    handlePoll(res, url);
+    handlePoll(req, res, url);
   } else {
     sendJson(res, 405, core.makeError(null, null, 'Wrong method: use POST /send or GET /poll'));
   }
@@ -242,4 +247,14 @@ function countHeldPolls() {
   return count;
 }
 
-module.exports = { handleRequest, start, countHeldPolls, removeInactiveUsers };
+// For GET /stats: one entry per polling device that is still online
+// (it polled in the last 30 seconds, or has a request held open).
+function listPhones() {
+  const phones = [];
+  for (const state of pollDevices.values()) {
+    phones.push({ user: state.username, transport: 'poll', format: 'json', address: state.address, since: state.since });
+  }
+  return phones;
+}
+
+module.exports = { handleRequest, start, countHeldPolls, removeInactiveUsers, listPhones };

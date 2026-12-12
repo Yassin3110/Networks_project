@@ -51,11 +51,15 @@ function handleHello(client, message) {
     return;
   }
   client.username = core.handleHello(message, client.send);
+  if (client.username !== null) {
+    client.since = Date.now(); // logged in: from now on it shows in the phone list
+  }
 }
 
 // Called when the connection closes for ANY reason (normal close, crash, heartbeat timeout).
 // Only this one client is removed; everybody else keeps working.
 function handleClose(client) {
+  clients.delete(client);
   console.log('[ws] disconnected:', client.address, client.username || '(no hello yet)');
   if (client.username !== null) {
     core.unregisterUser(client.username, client.send);
@@ -67,15 +71,26 @@ function pickProtocol(req) {
   return format === 'pipe' ? pipe : json;
 }
 
+// Every open connection's client object, for the phone list. (Java: HashSet<Client>)
+const clients = new Set();
+
+// "::ffff:192.168.1.23" (IPv4 written as IPv6) -> "192.168.1.23"
+function plainAddress(address) {
+  return String(address || '').replace(/^::ffff:/, '');
+}
+
 // Called once for every new WebSocket connection.
 function handleConnection(socket, req) {
   const client = {
     socket: socket,
     address: req.socket.remoteAddress + ':' + req.socket.remotePort,
+    ip: plainAddress(req.socket.remoteAddress),
     username: null, // unknown until the client sends "hello"
+    since: null,    // when the hello was accepted
     send: null,
     protocol: pickProtocol(req),
   };
+  clients.add(client);
 
   // The send function the core uses to push a message to this phone.
   client.send = (message) => {
@@ -125,4 +140,15 @@ function countClients() {
   return wsServer === null ? 0 : wsServer.clients.size;
 }
 
-module.exports = { attach, countClients };
+// For GET /stats: one entry per logged-in WebSocket connection.
+function listPhones() {
+  const phones = [];
+  for (const client of clients) {
+    if (client.username !== null) {
+      phones.push({ user: client.username, transport: 'ws', format: client.protocol.name, address: client.ip, since: client.since });
+    }
+  }
+  return phones;
+}
+
+module.exports = { attach, countClients, listPhones };

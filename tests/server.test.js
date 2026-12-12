@@ -191,3 +191,35 @@ test('ws: a second WebSocket device gets live messages while the first keeps wor
   wsSend(bob, again);
   await waitFor(one, (m) => m.type === 'deliver' && m.id === again.id);
 });
+
+// ---------- B2: the phone list for GET /stats ----------
+
+test('stats: each logged-in connection is listed with its transport, format, address and since', async () => {
+  const pipePhone = await wsLogin('dave', 'pipe');
+  const token = await pollLogin('dave');
+  const held = poll('dave', token);
+  await sleep(50);
+  const phones = transportWs.listPhones().concat(transportPoll.listPhones()).filter((p) => p.user === 'dave');
+  const ws = phones.find((p) => p.transport === 'ws');
+  const polling = phones.find((p) => p.transport === 'poll');
+  assert.deepStrictEqual(Object.keys(ws).sort(), ['address', 'format', 'since', 'transport', 'user']);
+  assert.strictEqual(ws.format, 'pipe');
+  assert.strictEqual(ws.address, '127.0.0.1');
+  assert.strictEqual(typeof ws.since, 'number');
+  assert.strictEqual(polling.format, 'json');
+  assert.strictEqual(polling.address, '127.0.0.1');
+
+  // A socket that never logged in is not a phone; a closed one is gone.
+  const stranger = new WebSocket('ws://' + base + '/');
+  sockets.push(stranger);
+  await new Promise((resolve) => stranger.on('open', resolve));
+  assert.strictEqual(transportWs.listPhones().filter((p) => p.user === 'dave').length, 1);
+  pipePhone.socket.close();
+  await sleep(100);
+  assert.strictEqual(transportWs.listPhones().some((p) => p.user === 'dave'), false);
+
+  // Answer the held poll so the test can end.
+  const bob = await wsLogin('bob');
+  wsSend(bob, sendMessage('bob', 'dave', 'wake up'));
+  await held;
+});
