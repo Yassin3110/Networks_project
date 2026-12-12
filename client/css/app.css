@@ -271,6 +271,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 .search input {
   flex: 1;
+  align-self: stretch; /* the whole height of the box takes the tap, not just the text line */
   min-width: 0;
   border: none;
   outline: none;
@@ -317,26 +318,36 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   font-size: 12px;
 }
 
-/* "Message format" + picker + hint, and "Connection" + picker: rows of one
-   grid (label, picker, hint), so both pickers start at the same left edge.
-   .format-box is the container the hint measures: when label, picker and hint
-   do not fit on one line, the hint moves to its own line under the picker. */
+/* "Message format" + picker (+ hint), and "Connection" + picker: rows of one
+   two-column grid (label, picker), so both pickers start at the same left edge.
+   On Log in the first picker and its hint share .format-pick, spread apart as on
+   the board. .format-box is the container they measure: when the label, picker
+   and hint do not fit on one line, the hint moves to its own line under the picker. */
 .format-box { container-type: inline-size; margin-top: 16px; }
 .format-grid {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   column-gap: 4px;
   row-gap: 10px;
 }
 .format-row { display: contents; }
-.format-row > .track { justify-self: start; }
+.format-row > .format-label { grid-column: 1; }
+.format-row > .track { grid-column: 2; justify-self: start; }
+.format-pick {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
 .format-label { font-size: 13px; font-weight: 600; white-space: nowrap; }
-.format-hint { font-size: 12px; color: var(--text-2); white-space: nowrap; justify-self: end; }
+.format-hint { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 /* At 390 px the row is 5 px wider than the box and uses the card's padding, as on
-   the board; any narrower and the hint gets its own line. */
+   the board; any narrower and the hint wraps under the picker. */
 @container (max-width: 324px) {
-  .format-hint { grid-column: 2 / -1; justify-self: start; margin: -6px 0 0 4px; }
+  .format-pick { flex-wrap: wrap; row-gap: 4px; }
+  .format-hint { margin-left: 4px; }
 }
 /* Pipe while Long polling is on: not a choice, and one line under it says why. */
 .track.small > button:disabled { color: var(--text-2); cursor: not-allowed; }
