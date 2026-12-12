@@ -361,13 +361,14 @@ function handleCreateGroup(message, reply) {
 
 // ---------- Chat history ----------
 
-// Handles { type: "history", id, from, to: "<contact>" } or { ..., group: "<group>" }.
-// Used when a user logs in on a second phone: it asks for each chat's past messages.
+// Handles { type: "history", id, from, to: "<contact>" } or { ..., group: "<group>" },
+// or with neither: the newest 200 messages of ALL the user's chats (each with "to" or "group").
+// Used when a user logs in on a second phone: it asks for its past messages.
 // The answer is ONE message of type "history" whose text is a JSON list of the
 // messages, oldest first, so it fits in one reply in both formats and transports.
 function handleHistory(message, reply) {
-  if (isNonEmptyString(message.to) === isNonEmptyString(message.group)) {
-    reply(makeError(message.id || null, message.from || null, 'Give exactly one of "to" or "group"'));
+  if (isNonEmptyString(message.to) && isNonEmptyString(message.group)) {
+    reply(makeError(message.id || null, message.from || null, 'Give at most one of "to" or "group"'));
     return;
   }
   const messages = storage.getHistory(message.from, {

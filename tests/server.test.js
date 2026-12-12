@@ -223,3 +223,47 @@ test('stats: each logged-in connection is listed with its transport, format, add
   wsSend(bob, sendMessage('bob', 'dave', 'wake up'));
   await held;
 });
+
+// ---------- B3: history of all chats at once ----------
+
+test('history with neither to nor group returns all of my chats, oldest first, each with to or group', () => {
+  storage.register('erin', 'secret123');
+  storage.register('frank', 'secret123');
+  const replies = [];
+  const reply = (m) => replies.push(m);
+  const at = Date.now();
+  core.handleIncoming({ type: 'send', id: 'h1', from: 'erin', to: 'frank', text: 'one', timestamp: at }, reply);
+  core.handleIncoming({ type: 'send', id: 'h2', from: 'frank', to: 'erin', text: 'two', timestamp: at + 1 }, reply);
+  core.handleIncoming({ type: 'create-group', id: 'h3', from: 'erin', group: 'Hist', text: 'frank', timestamp: at + 2 }, reply);
+  core.handleIncoming({ type: 'send', id: 'h4', from: 'frank', group: 'Hist', text: 'four', timestamp: at + 3 }, reply);
+  core.handleIncoming({ type: 'send', id: 'h5', from: 'frank', to: 'alice', text: 'not erin\'s', timestamp: at + 4 }, reply);
+
+  let answer = null;
+  core.handleIncoming({ type: 'history', id: 'hq', from: 'erin', timestamp: Date.now() }, (m) => { answer = m; });
+  assert.strictEqual(answer.type, 'history');
+  const list = JSON.parse(answer.text);
+  assert.deepStrictEqual(list.map((m) => m.id), ['h1', 'h2', 'h3', 'h4']);
+  assert.strictEqual(list[0].to, 'frank');
+  assert.strictEqual(list[1].to, 'erin');
+  assert.strictEqual(list[2].group, 'Hist');
+  assert.strictEqual(list[2].text, 'erin created the group with erin, frank');
+  assert.strictEqual(list[3].group, 'Hist');
+  for (const m of list) assert.strictEqual((m.to === undefined) !== (m.group === undefined), true);
+
+  // One chat still works, and both at once is refused.
+  core.handleIncoming({ type: 'history', id: 'hq2', from: 'erin', to: 'frank', timestamp: Date.now() }, (m) => { answer = m; });
+  assert.deepStrictEqual(JSON.parse(answer.text).map((m) => m.id), ['h1', 'h2']);
+  core.handleIncoming({ type: 'history', id: 'hq3', from: 'erin', to: 'frank', group: 'Hist', timestamp: Date.now() }, (m) => { answer = m; });
+  assert.strictEqual(answer.type, 'error');
+});
+
+test('storage: all-chats history keeps only the newest 200', () => {
+  const at = Date.now();
+  for (let i = 0; i < 205; i++) {
+    storage.saveMessage({ id: 'many-' + i, type: 'deliver', from: 'carol', to: 'dave', text: 'n' + i, timestamp: at + i });
+  }
+  const list = storage.getHistory('dave', { limit: 200 });
+  assert.strictEqual(list.length, 200);
+  assert.strictEqual(list[list.length - 1].id, 'many-204');
+  for (let i = 1; i < list.length; i++) assert.ok(list[i].seq > list[i - 1].seq);
+});

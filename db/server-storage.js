@@ -157,11 +157,29 @@ function createGroup(groupName, members) {
 
 // ---- extras for the registration and history features ----
 
-// full chat log for a second device. options: { contact } or { group }, plus limit, beforeSeq
+// full chat log for a second device. options: { contact } or { group }, plus limit, beforeSeq.
+// With neither contact nor group: the newest `limit` messages of ALL this user's chats,
+// oldest first, each with "to" (one-to-one) or "group" set.
 function getHistory(username, { contact = null, group = null, limit = 50, beforeSeq = null } = {}) {
     const db = getDb();
     const userId = userIdOf(db, username);
     if (userId === null) return [];
+
+    if (contact === null && group === null) {
+        return storage.getAllHistory({ userId, limit }).map((r) => {
+            const msg = {
+                seq: r.seq,
+                id: r.msgId,
+                type: 'deliver',
+                from: r.senderName,
+                text: r.text,
+                timestamp: r.timestamp !== null ? r.timestamp : fallbackTimestamp(r.createdAt),
+            };
+            if (r.groupName !== null) msg.group = r.groupName;
+            else msg.to = r.recipientName;
+            return msg;
+        });
+    }
 
     const contactId = contact === null ? null : userIdOf(db, contact);
     const groupId = group === null ? null : groupIdOf(db, group);

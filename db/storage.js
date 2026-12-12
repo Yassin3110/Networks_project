@@ -135,4 +135,25 @@ function getHistory({ userId, contactId = null, groupId = null, limit = 50, befo
     return rows.reverse();                                 // back to oldest-first
 }
 
-module.exports = { saveMessage, getPending, markAcked, getHistory };
+// every chat of this user at once (one-to-one both ways, and every group they are in):
+// the newest `limit` messages, oldest first, with the names needed to file each one
+function getAllHistory({ userId, limit = 200 }) {
+    const rows = getDb()
+        .prepare(
+            `SELECT m.seq, m.msg_id AS msgId, m.sender_id AS senderId,
+                    su.username AS senderName, ru.username AS recipientName,
+                    g.name AS groupName, m.group_id AS groupId,
+                    m.text, m.timestamp, m.created_at AS createdAt
+             FROM messages m
+                      JOIN users su ON su.user_id = m.sender_id
+                      LEFT JOIN users ru ON ru.user_id = m.recipient_id
+                      LEFT JOIN chat_groups g ON g.group_id = m.group_id
+             WHERE (m.group_id IS NULL AND (m.sender_id = ? OR m.recipient_id = ?))
+                OR m.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?)
+             ORDER BY m.seq DESC LIMIT ?`
+        )
+        .all(userId, userId, userId, limit);
+    return rows.reverse();                                 // back to oldest-first
+}
+
+module.exports = { saveMessage, getPending, markAcked, getHistory, getAllHistory };
