@@ -150,6 +150,15 @@ function acknowledge(username, messageId) {
     return { sender: row.sender, group: row.groupName, acked: counts.acked, total: counts.total };
 }
 
+// username of whoever sent the message with this id, or null if there is none
+function messageSender(messageId) {
+    if (typeof messageId !== 'string') return null;
+    const row = getDb()
+        .prepare('SELECT u.username FROM messages m JOIN users u ON u.user_id = m.sender_id WHERE m.msg_id = ?')
+        .get(messageId);
+    return row ? row.username : null;
+}
+
 function userExists(username) {
     return userIdOf(getDb(), username) !== null;
 }
@@ -234,6 +243,6 @@ const register = (username, password) => accounts.register(username, password);
 const login = (username, password) => accounts.login(username, password);
 
 module.exports = {
-    saveMessage, fetchAfter, markDelivered, acknowledge, userExists, getGroupMembers, createGroup,
+    saveMessage, fetchAfter, markDelivered, acknowledge, messageSender, userExists, getGroupMembers, createGroup,
     getHistory, register, login,
 };

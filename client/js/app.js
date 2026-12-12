@@ -1937,7 +1937,7 @@
     } else if (message.type === 'deliver') {
       handleDeliver(message);
     } else if (pendingGroups.has(message.id)) {
-      handleGroupAnswer(message, info || { tries: 0 });
+      handleGroupAnswer(message);
     } else if (message.type === 'ack') {
       handleAck(message);
     } else if (message.type === 'error') {
@@ -2030,16 +2030,14 @@
   }
 
   // The server's answer to our create-group: an ack ("delivered" or "queued":
-  // whether every member's phone got the news yet) or an error.
-  // "Group already exists" after a resend means our first copy made the group and
-  // only its ack was lost (the server checks the name before the duplicate id).
-  function handleGroupAnswer(answer, info) {
+  // whether every member's phone got the news yet; "duplicate": a resend, our
+  // first copy made the group and only its ack was lost) or an error.
+  function handleGroupAnswer(answer) {
     const request = pendingGroups.get(answer.id);
     pendingGroups.delete(answer.id);
     const waiting = creatingId === answer.id;
     if (waiting) creatingId = null;
-    const ours = answer.type === 'ack' || (answer.text === 'Group already exists' && info.tries > 1);
-    if (ours) {
+    if (answer.type === 'ack') {
       const key = ChatStore.groupKey(request.name);
       ChatStore.setGroupInfo(key, me, request.members);
       ChatStore.addIncoming({

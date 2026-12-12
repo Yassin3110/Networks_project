@@ -362,6 +362,13 @@ function findCreateGroupProblem(message) {
 // JSON and the pipe format. Every member is then told through a normal group
 // message, so members who are offline right now still learn about the group.
 function handleCreateGroup(message, reply) {
+  // A resend of a create-group this sender already made (its first ack was lost):
+  // answer "duplicate" like any resent message, before "Group already exists".
+  if (isNonEmptyString(message.id) && isNonEmptyString(message.from)
+      && storage.messageSender(message.id) === message.from) {
+    reply(makeAck(message.id, message.from, 'duplicate'));
+    return;
+  }
   const problem = findCreateGroupProblem(message);
   if (problem !== null) {
     reply(makeError(message.id || null, message.from || null, problem));

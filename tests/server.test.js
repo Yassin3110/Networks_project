@@ -345,3 +345,19 @@ test('receipt: polling recipients confirm with "after", polling senders get rece
   wsSend(lena, sendMessage('lena', 'kim', 'end kim hold'));
   await kimConfirms;
 });
+
+// ---------- B5: a resent create-group ----------
+
+test('create-group: a resend with the same id is answered "duplicate", a new id "Group already exists"', () => {
+  const answers = [];
+  const create = { type: 'create-group', id: newId('alice'), from: 'alice', group: 'Resent', text: 'bob', timestamp: Date.now() };
+  core.handleIncoming(create, (m) => answers.push(m));
+  core.handleIncoming(Object.assign({}, create), (m) => answers.push(m));
+  core.handleIncoming(Object.assign({}, create, { id: newId('alice') }), (m) => answers.push(m));
+  core.handleIncoming(Object.assign({}, create, { from: 'bob' }), (m) => answers.push(m)); // someone else's id
+  assert.strictEqual(answers[0].type, 'ack');
+  assert.deepStrictEqual([answers[1].type, answers[1].text], ['ack', 'duplicate']);
+  assert.deepStrictEqual([answers[2].type, answers[2].text], ['error', 'Group already exists']);
+  assert.strictEqual(answers[3].type, 'error');
+  assert.deepStrictEqual(storage.getGroupMembers('Resent'), ['alice', 'bob']);
+});
