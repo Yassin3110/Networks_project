@@ -28,13 +28,15 @@ const OFFLINE_AFTER_MS = 30000;  // no poll for 30 seconds -> the user is offlin
 const SWEEP_MS = 10000;          // how often we look for offline users
 const MAX_BODY_BYTES = 64 * 1024; // refuse POST bodies bigger than 64 KB
 
-// username -> that user's polling state:
-// { username, waiting, timer, lastSeen, send }
+// token -> the polling state of ONE device (one login):
+// { token, username, waiting, timer, lastSeen, send }
 //   waiting  = the held response object (res), or null if no request is waiting
 //   timer    = the 25-second timeout of the waiting request
-//   lastSeen = time (ms) of the user's last poll activity
-//   send     = the send function we register in core.js for this user
-const pollUsers = new Map();
+//   lastSeen = time (ms) of the device's last poll activity
+//   send     = the send function we register in core.js for this device
+// Keyed by token, not username: a user polling from two phones has two
+// entries, so the two phones never end each other's held request.
+const pollDevices = new Map();
 
 // token -> username, one entry per successful login. (Java: Map<String, String>)
 const sessions = new Map();
@@ -51,14 +53,14 @@ function sendJson(res, status, body) {
 
 // ---------- Polling users ----------
 
-// Returns this user's polling state, creating it on their first poll.
-function getPollUser(username) {
-  let state = pollUsers.get(username);
+// Returns the polling state of the device with this token, creating it on its first poll.
+function getPollDevice(token, username) {
+  let state = pollDevices.get(token);
   if (state === undefined) {
-    state = { username: username, waiting: null, timer: null, lastSeen: Date.now(), send: null };
-    // The core calls this to push a message to this user.
+    state = { token: token, username: username, waiting: null, timer: null, lastSeen: Date.now(), send: null };
+    // The core calls this to push a message to this device.
     state.send = (message) => pushToPoller(state, message);
-    pollUsers.set(username, state);
+    pollDevices.set(token, state);
   }
   return state;
 }
@@ -135,11 +137,11 @@ function handlePoll(res, url) {
     sendNotLoggedIn(res, null);
     return;
   }
-  const state = getPollUser(username);
+  const state = getPollDevice(url.searchParams.get('token'), username);
   core.registerUser(username, state.send); // polling = being online
   state.lastSeen = Date.now();
 
-  // Only one waiting request per user: if an older one is still held, end it now.
+  // Only one waiting request per device: if an older one is still held, end it now.
   if (state.waiting !== null) {
     answerPoll(state, []);
   }
@@ -211,15 +213,15 @@ function handleRequest(req, res) {
   return true;
 }
 
-// A polling user is online as long as they keep polling. Every SWEEP_MS we
-// remove users who have no waiting request and have not polled for OFFLINE_AFTER_MS.
+// A polling device is online as long as it keeps polling. Every SWEEP_MS we
+// remove devices that have no waiting request and have not polled for OFFLINE_AFTER_MS.
 // (Deleting from a Map while looping over it is allowed in JavaScript.)
 function removeInactiveUsers() {
   const now = Date.now();
-  for (const [username, state] of pollUsers) {
+  for (const [token, state] of pollDevices) {
     if (state.waiting === null && now - state.lastSeen > OFFLINE_AFTER_MS) {
-      core.unregisterUser(username, state.send);
-      pollUsers.delete(username);
+      core.unregisterUser(state.username, state.send);
+      pollDevices.delete(token);
     }
   }
 }
@@ -232,7 +234,7 @@ function start() {
 // For the live stats: how many poll requests are being held open right now.
 function countHeldPolls() {
   let count = 0;
-  for (const state of pollUsers.values()) {
+  for (const state of pollDevices.values()) {
     if (state.waiting !== null) {
       count = count + 1;
     }
@@ -240,4 +242,4 @@ function countHeldPolls() {
   return count;
 }
 
-module.exports = { handleRequest, start, countHeldPolls };
+module.exports = { handleRequest, start, countHeldPolls, removeInactiveUsers };

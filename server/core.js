@@ -22,7 +22,9 @@
 const storage = require('../db/server-storage');
 const stats = require('./stats');
 
-// username -> that user's send function.  (Java: Map<String, Function<...>>)
+// username -> the send functions of that user's devices. One user may be logged in
+// on several phones at once (a phone and a laptop), each with its own send function.
+// (Java: Map<String, Set<Function<...>>>)
 const onlineUsers = new Map();
 
 // ---------- Building messages ----------
@@ -164,38 +166,55 @@ function handleHello(message, sendFunction) {
   return message.from;
 }
 
-// Marks a user as online, reachable through sendFunction. If the same name
-// was already online (e.g. the phone reconnected), the newest one replaces it.
+// Marks one device of a user as online, reachable through sendFunction.
+// A user may have several devices online; each registers its own send function.
 // The polling transport calls this on every poll, so we only log changes.
 function registerUser(username, sendFunction) {
-  if (onlineUsers.get(username) !== sendFunction) {
-    onlineUsers.set(username, sendFunction);
-    console.log('[core] online:', username, '| users online:', onlineUsers.size);
+  let devices = onlineUsers.get(username);
+  if (devices === undefined) {
+    devices = new Set();
+    onlineUsers.set(username, devices);
+  }
+  if (!devices.has(sendFunction)) {
+    devices.add(sendFunction);
+    console.log('[core] online:', username, '| devices:', devices.size, '| users online:', onlineUsers.size);
   }
 }
 
-// Removes a user, but only if sendFunction is still the one registered.
-// This matters when a phone reconnects: the OLD connection may close after
-// the NEW one said hello, and we must not remove the new one by mistake.
+// Removes ONE device of a user (the one with this send function). The user stays
+// online while another device is still connected. A phone that reconnects
+// registers its new send function first, so removing the old one later is safe.
 function unregisterUser(username, sendFunction) {
-  if (onlineUsers.get(username) === sendFunction) {
-    onlineUsers.delete(username);
-    console.log('[core] offline:', username, '| users online:', onlineUsers.size);
+  const devices = onlineUsers.get(username);
+  if (devices === undefined || !devices.delete(sendFunction)) {
+    return;
   }
+  if (devices.size === 0) {
+    onlineUsers.delete(username);
+  }
+  console.log('[core] offline:', username, '| devices left:', devices.size, '| users online:', onlineUsers.size);
 }
 
-// For the live stats: how many users are online, on WebSocket or polling.
+// For the live stats: how many users are online (a user with two devices counts once).
 function countOnlineUsers() {
   return onlineUsers.size;
 }
 
-// Pushes a message to a user if they are online. Returns true if it was sent.
+// Pushes a message to every online device of a user. Returns true if at least
+// one device took it (the others get it from storage or history later).
 function deliverTo(username, message) {
-  const sendFunction = onlineUsers.get(username);
-  if (sendFunction === undefined) {
+  const devices = onlineUsers.get(username);
+  if (devices === undefined) {
     return false;
   }
-  return sendFunction(message);
+  let delivered = false;
+  // A copy of the set: a send function may close its connection and unregister.
+  for (const sendFunction of Array.from(devices)) {
+    if (sendFunction(message)) {
+      delivered = true;
+    }
+  }
+  return delivered;
 }
 
 // Used by HTTP polling. The phone says "the last message I got was lastId".

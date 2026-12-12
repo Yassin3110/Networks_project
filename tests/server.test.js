@@ -1,0 +1,193 @@
+// run with:  node --test tests/
+// Tests for the server (core.js and both transports) on a temporary database,
+// so identifier.sqlite is never touched. The HTTP server listens on a free port.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-server-test-'));
+process.env.CHAT_DB_PATH = path.join(dir, 'test.sqlite'); // must be set before requiring db/
+
+// The transports start timers that run forever (heartbeat, offline sweep, poll timeout).
+// unref() lets the test process end while they are still set.
+const realSetInterval = global.setInterval;
+global.setInterval = (...args) => realSetInterval(...args).unref();
+const realSetTimeout = global.setTimeout;
+global.setTimeout = (...args) => realSetTimeout(...args).unref();
+
+const { WebSocket } = require('ws');
+const protocols = { json: require('../protocols/json'), pipe: require('../protocols/pipe') };
+const { closeDb } = require('../db/database');
+const storage = require('../db/server-storage');
+const core = require('../server/core');
+const transportWs = require('../server/transport-ws');
+const transportPoll = require('../server/transport-poll');
+
+console.log = () => {}; // the server logs every connection; keep the test output short
+
+let server;
+let base;
+const sockets = [];
+
+test.before(async () => {
+  for (const name of ['alice', 'bob', 'carol', 'dave']) storage.register(name, 'secret123');
+  server = http.createServer((req, res) => {
+    if (!transportPoll.handleRequest(req, res)) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  transportWs.attach(server);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = '127.0.0.1:' + server.address().port;
+});
+
+test.after(async () => {
+  for (const socket of sockets) socket.terminate();
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+  closeDb();
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* Windows may keep the file locked */ }
+});
+
+// ---------- Helpers ----------
+
+let counter = 0;
+const newId = (who) => who + '-' + Date.now() + '-' + ++counter;
+
+// POST /send with a JSON message; resolves with the parsed answer.
+async function post(message, token) {
+  const response = await fetch('http://' + base + '/send' + (token ? '?token=' + token : ''), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(message),
+  });
+  return response.json();
+}
+
+// Logs in over long polling; resolves with the token.
+async function pollLogin(user) {
+  const ack = await post({ type: 'hello', id: newId(user), from: user, text: 'secret123', timestamp: Date.now() });
+  assert.strictEqual(ack.type, 'ack', JSON.stringify(ack));
+  return ack.token;
+}
+
+// One GET /poll; resolves with the list of messages.
+async function poll(user, token, after) {
+  const url = 'http://' + base + '/poll?user=' + user + '&token=' + token + (after ? '&after=' + encodeURIComponent(after) : '');
+  const response = await fetch(url);
+  return response.json();
+}
+
+// A WebSocket phone that has logged in. received holds every decoded message.
+async function wsLogin(user, format) {
+  const protocol = protocols[format || 'json'];
+  const socket = new WebSocket('ws://' + base + '/?format=' + protocol.name);
+  sockets.push(socket);
+  const phone = { socket, protocol, user, received: [], waiters: [] };
+  socket.on('message', (data) => {
+    const message = protocol.decode(data.toString());
+    // Like net.js: confirm every delivered message (unless the test turns it off).
+    if (message.type === 'deliver' && !phone.noAck) {
+      socket.send(protocol.encode({ type: 'ack', id: message.id, from: user, timestamp: Date.now() }));
+    }
+    phone.received.push(message);
+    for (const waiter of phone.waiters.slice()) waiter();
+  });
+  await new Promise((resolve) => socket.on('open', resolve));
+  socket.send(protocol.encode({ type: 'hello', id: newId(user), from: user, text: 'secret123', timestamp: Date.now() }));
+  await waitFor(phone, (m) => m.type === 'ack' && m.text === 'hello ' + user);
+  return phone;
+}
+
+// Resolves with the first message (already received or still to come) that passes check.
+function waitFor(phone, check, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = realSetTimeout(() => reject(new Error('timed out waiting')), ms || 2000);
+    const look = () => {
+      const found = phone.received.find(check);
+      if (found) {
+        clearTimeout(timer);
+        phone.waiters.splice(phone.waiters.indexOf(look), 1);
+        resolve(found);
+      }
+    };
+    phone.waiters.push(look);
+    look();
+  });
+}
+
+const sleep = (ms) => new Promise((resolve) => realSetTimeout(resolve, ms));
+
+function wsSend(phone, message) {
+  phone.socket.send(phone.protocol.encode(message));
+}
+
+function sendMessage(from, to, text, extra) {
+  return Object.assign({ type: 'send', id: newId(from), from: from, to: to, text: text, timestamp: Date.now() }, extra || {});
+}
+
+// ---------- B1: several devices per user ----------
+
+test('core: a user with two devices gets each message on both, and stays online until both leave', () => {
+  const gotA = [];
+  const gotB = [];
+  const deviceA = (m) => { gotA.push(m); return true; };
+  const deviceB = (m) => { gotB.push(m); return false; }; // this one is between polls
+  const before = core.countOnlineUsers();
+  core.registerUser('dave', deviceA);
+  core.registerUser('dave', deviceB);
+  core.registerUser('dave', deviceA); // a poll registers again: no change
+  assert.strictEqual(core.countOnlineUsers(), before + 1);
+
+  const replies = [];
+  core.handleIncoming(sendMessage('carol', 'dave', 'hi both'), (m) => replies.push(m));
+  assert.strictEqual(gotA.length, 1);
+  assert.strictEqual(gotB.length, 1);
+  assert.strictEqual(replies[0].text, 'delivered'); // one device took it
+
+  core.unregisterUser('dave', deviceA);
+  assert.strictEqual(core.countOnlineUsers(), before + 1); // deviceB is still there
+  core.handleIncoming(sendMessage('carol', 'dave', 'only B'), (m) => replies.push(m));
+  assert.strictEqual(replies[1].text, 'queued'); // deviceB did not take it
+  core.unregisterUser('dave', deviceB);
+  assert.strictEqual(core.countOnlineUsers(), before);
+});
+
+test('poll: two polling devices of one user each keep their own held request', async () => {
+  const tokenA = await pollLogin('alice');
+  const tokenB = await pollLogin('alice');
+  // Both devices hold a request at the same time.
+  const heldA = poll('alice', tokenA);
+  const heldB = poll('alice', tokenB);
+  await sleep(100);
+  assert.strictEqual(transportPoll.countHeldPolls() >= 2, true);
+
+  const bobToken = await pollLogin('bob');
+  const sent = sendMessage('bob', 'alice', 'to both phones');
+  const ack = await post(sent, bobToken);
+  assert.strictEqual(ack.text, 'delivered');
+  const [listA, listB] = await Promise.all([heldA, heldB]);
+  assert.deepStrictEqual(listA.map((m) => m.id), [sent.id]);
+  assert.deepStrictEqual(listB.map((m) => m.id), [sent.id]);
+});
+
+test('ws: a second WebSocket device gets live messages while the first keeps working', async () => {
+  const one = await wsLogin('carol');
+  const two = await wsLogin('carol', 'pipe');
+  const bob = await wsLogin('bob');
+  const sent = sendMessage('bob', 'carol', 'hello carol');
+  wsSend(bob, sent);
+  await waitFor(one, (m) => m.type === 'deliver' && m.id === sent.id);
+  await waitFor(two, (m) => m.type === 'deliver' && m.id === sent.id);
+
+  // The second device leaves; the first still gets messages.
+  two.socket.close();
+  await sleep(100);
+  const again = sendMessage('bob', 'carol', 'still there?');
+  wsSend(bob, again);
+  await waitFor(one, (m) => m.type === 'deliver' && m.id === again.id);
+});
