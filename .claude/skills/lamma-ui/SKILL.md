@@ -64,7 +64,8 @@ token names; never branch on the theme in CSS except in `tokens.css`.
 - Fonts are self-hosted in `client/fonts/`; never load them from the internet.
 
 **Feature flags.** `client/js/config.js` holds `FEATURES` (`groups`, `accounts`, `presence`,
-`tripDetails`, `serverStats`, `demo`) for things the server cannot do yet. Mark such markup with
+`tripDetails`, `serverStats`, `demo`) for things the server cannot do yet. Now on: `groups`,
+`accounts`, `presence`; `tripDetails` is `basic`; `serverStats` is off. Mark such markup with
 `data-feature="<flag>"`; `applyFeatures()` hides it while the flag is off. Never show a
 feature with made-up data in the real app. Controls the design shows but that do nothing yet
 get `data-feature="demo"` (visible only in demo mode): no dead buttons in the real app.
@@ -137,6 +138,36 @@ get `data-feature="demo"` (visible only in demo mode): no dead buttons in the re
 - Cards on the dashboard are `box-sizing: content-box`, like bubbles: the flex size is the
   content width and the padding comes on top, as on the board.
 
+**Patterns from the final pass (Phase 5, presence, receipts).**
+- Presence comes from `GET /stats` `phones` (`readPhones` in `app.js`): read every 5 s while
+  the page is visible, one entry per user (earliest login), never including me. Every place
+  that shows who is online asks `onlinePeople()` / `isOnline()`; compare people by name, never
+  by object. "Add by username" stays in live mode so offline people can join a group.
+- Acks and receipts have the same shape. The first ack for an id is the server's ("delivered"
+  = pushed now, "queued", "duplicate"); a later "delivered" is the recipient's receipt, and
+  "delivered N of M" is a group receipt. Store them as separate fields (`pushed`, `ackedAt`,
+  `confirmedAt`, `deliveredTo`/`memberCount`) and draw ticks, notes and the trip from them.
+  A group bubble stays ✓, shows the "Delivered to N of M" pill while N < M, then ✓✓.
+- "ms to the server" times a plain `GET /stats` (`cache: "no-store"`), never the hello.
+- History of all chats (`Net.history(null, null)`) is asked for after the replay window,
+  so missed messages still count as unread. Items are filed by `group`, else by
+  `to` for mine and `from` for theirs.
+- Text fields are at least 16 px (iPhones zoom in on smaller ones). The composer has no
+  `enterkeyhint`: on touch, Enter adds a line and the Send button sends.
+- Label + control rows that must line up (Message format, Connection) share one grid
+  (`.format-grid`, rows `display: contents`). A hint that may not fit moves to its own line
+  with a container query on `.format-box`, not a viewport media query.
+- Segmented options and chips carry `.press` too. Switch them with `classList` (`setThumb`),
+  never `className =`, or `.press` is lost. `.press.thumb` / `.press.off` / `.press.chip-off`
+  list both transitions (colour fade and press), and reduce motion turns both off.
+- Icons: `client/favicon.ico`, `client/icons/` (180, 192, 512 px from the logo on `--accent`),
+  `client/manifest.json`. The manifest's colours are the one place hex values sit outside
+  `tokens.css` (JSON cannot read CSS variables); keep them equal to `--bg` light.
+- Dashboard below 720 px: the side menu is one top row (logo, Live, theme switch); other
+  links, the address card and the theme word are hidden. The live view draws only what `/stats`
+  sends: the five numbers, a per-second chart of the page's own readings (bars in `--accent`,
+  never the format colours) and the phone list. One quiet line links to the demo.
+
 **Hard rules.**
 - No gradients of any kind.
 - No hex colours outside `tokens.css`.
@@ -161,7 +192,7 @@ Use the webapp-testing skill (Playwright):
    away), then again with each tappable element hovered.
 3. **Grep.**
    - `gradient` in `client/`: none.
-   - Hex outside `tokens.css`: none.
+   - Hex outside `tokens.css` (and `manifest.json`, which cannot read CSS variables): none.
    - `·` in `client/`: none.
 4. **No console errors.** The theme switch flips every screen and persists across a reload.
 5. **Live flow.** Two browsers, one on JSON and one on Pipe, exchange messages. Then close

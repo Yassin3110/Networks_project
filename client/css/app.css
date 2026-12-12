@@ -98,8 +98,17 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 .track > button::after, .chip::after, .suggest > button::after { width: 100%; }
 
+/* A segmented option or chip is both tappable (.press: shrinks when pressed) and
+   raised or lowered (.thumb / .off: colours fade over 0.2 s). One transition list
+   keeps both: .press alone would replace the colour fade. */
+.press.thumb, .press.off, .press.chip-off {
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease,
+    transform .15s ease, filter .15s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .press, .thumb, .off, .chip-off { transition: none; }
+  .press, .thumb, .off, .chip-off,
+  .press.thumb, .press.off, .press.chip-off { transition: none; }
   .press:active { transform: none; }
 }
 

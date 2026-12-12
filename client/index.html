@@ -77,8 +77,8 @@
 
     <form id="login-form" class="card login-card" autocomplete="off" novalidate>
       <div class="track" data-feature="accounts">
-        <button type="button" id="tab-login" class="thumb" aria-pressed="true">Log in</button>
-        <button type="button" id="tab-create" class="off" aria-pressed="false">Create account</button>
+        <button type="button" id="tab-login" class="thumb press" aria-pressed="true">Log in</button>
+        <button type="button" id="tab-create" class="off press" aria-pressed="false">Create account</button>
       </div>
 
       <label for="login-name" class="field-label">Username</label>
@@ -98,16 +98,16 @@
       <div class="format-row">
         <span class="format-label">Message format</span>
         <div class="track small" role="radiogroup" aria-label="Message format" id="login-format">
-          <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
-          <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+          <button type="button" role="radio" aria-checked="true" class="thumb press" data-format="json"><span class="dot json"></span>JSON</button>
+          <button type="button" role="radio" aria-checked="false" class="off press" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
         </div>
         <span class="format-hint">Change it any time</span>
       </div>
       <div class="format-row">
         <span class="format-label">Connection</span>
         <div class="track small" role="radiogroup" aria-label="Connection" id="login-transport">
-          <button type="button" role="radio" aria-checked="true" class="thumb" data-transport="ws">WebSocket</button>
-          <button type="button" role="radio" aria-checked="false" class="off" data-transport="poll">Long polling</button>
+          <button type="button" role="radio" aria-checked="true" class="thumb press" data-transport="ws">WebSocket</button>
+          <button type="button" role="radio" aria-checked="false" class="off press" data-transport="poll">Long polling</button>
         </div>
       </div>
       </div></div>
@@ -172,9 +172,9 @@
       </div>
 
       <div class="chips" role="tablist" aria-label="Filter chats" data-feature="groups">
-        <button type="button" role="tab" class="chip thumb" data-filter="all" aria-selected="true">All</button>
-        <button type="button" role="tab" class="chip chip-off" data-filter="people" aria-selected="false">People</button>
-        <button type="button" role="tab" class="chip chip-off" data-filter="groups" aria-selected="false">Groups</button>
+        <button type="button" role="tab" class="chip thumb press" data-filter="all" aria-selected="true">All</button>
+        <button type="button" role="tab" class="chip chip-off press" data-filter="people" aria-selected="false">People</button>
+        <button type="button" role="tab" class="chip chip-off press" data-filter="groups" aria-selected="false">Groups</button>
       </div>
 
       <h2 class="section-title recent-title">Recent</h2>
@@ -216,8 +216,8 @@
           </button>
         </div>
         <div class="track sheet-track" data-feature="groups">
-          <button type="button" id="mode-person" class="thumb" aria-pressed="true">Message someone</button>
-          <button type="button" id="mode-group" class="off" aria-pressed="false">New group</button>
+          <button type="button" id="mode-person" class="thumb press" aria-pressed="true">Message someone</button>
+          <button type="button" id="mode-group" class="off press" aria-pressed="false">New group</button>
         </div>
 
         <div id="person-pane" class="sheet-pane">
@@ -267,15 +267,15 @@
         <div class="format-row">
           <span class="format-label">Message format</span>
           <div class="track small" role="radiogroup" aria-label="Message format" id="me-format">
-            <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
-            <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+            <button type="button" role="radio" aria-checked="true" class="thumb press" data-format="json"><span class="dot json"></span>JSON</button>
+            <button type="button" role="radio" aria-checked="false" class="off press" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
           </div>
         </div>
         <div class="format-row">
           <span class="format-label">Connection</span>
           <div class="track small" role="radiogroup" aria-label="Connection" id="me-transport">
-            <button type="button" role="radio" aria-checked="true" class="thumb" data-transport="ws">WebSocket</button>
-            <button type="button" role="radio" aria-checked="false" class="off" data-transport="poll">Long polling</button>
+            <button type="button" role="radio" aria-checked="true" class="thumb press" data-transport="ws">WebSocket</button>
+            <button type="button" role="radio" aria-checked="false" class="off press" data-transport="poll">Long polling</button>
           </div>
         </div>
         </div></div>
@@ -334,8 +334,8 @@
         <div class="section-head wire-head">
           <h2 class="section-title">What went over Wi-Fi</h2>
           <div class="track small" role="radiogroup" aria-label="Show as" id="wire-format">
-            <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
-            <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+            <button type="button" role="radio" aria-checked="true" class="thumb press" data-format="json"><span class="dot json"></span>JSON</button>
+            <button type="button" role="radio" aria-checked="false" class="off press" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
           </div>
         </div>
         <pre id="wire-frame" class="wire"></pre>

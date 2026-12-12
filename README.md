@@ -38,7 +38,9 @@ two application-layer protocols that carry the same messages:
 - **Offline catch-up:** a phone that was offline (for example, in airplane mode)
   gets every missed message automatically when it reconnects
 - **Live server dashboard:** online users, open WebSocket connections, held poll
-  requests, total messages, messages per second
+  requests, total messages, messages per second, and every connected phone
+- **Several devices per user**, delivery receipts (✓✓ when the recipient's phone
+  confirms), and who is online on the network
 - Dead connections are detected by a ping every 5 seconds; one phone dropping
   never affects the others
 
@@ -80,6 +82,23 @@ run). Delete it to start from an empty database.
 - Set each phone's screen timeout to about 10 minutes, so it does not lock and
   drop its connection.
 
+## Phone UI
+
+- **Open it:** on a phone on the same Wi-Fi, open `http://<laptop-ip>:3000/` and log in or
+  create an account. "Add to Home Screen" gives it the lamma icon and opens it without browser bars.
+  Message format (JSON or Pipe) and connection (WebSocket or Long polling) can be picked on
+  Log in and changed any time under Me.
+- **Test accounts:** after `node db/seed.js`, log in as `alice`, `bob`, `carol` or `dave` with
+  password `password123`.
+- **Demo mode:** `http://<laptop-ip>:3000/?demo=1` shows the app with the design's example data,
+  without connecting or saving anything. Add `&screen=chat`, `trip`, `group`, `newgroup` or a
+  state such as `offline` to open one screen.
+- **Server dashboard:** `http://localhost:3000/dashboard.html`. It shows the live numbers, a
+  messages-per-second chart and the connected phones; `?demo=1` shows the full board.
+  (`/dashboard` is the plain stats page.)
+
+Details: [`docs/mobile-ui.md`](docs/mobile-ui.md).
+
 ## Project structure
 
 | Folder | What it contains |
@@ -111,12 +130,14 @@ The full rules are in [`docs/protocol.md`](docs/protocol.md) and
 ## Tests
 
     node tests/protocols.test.js
-    node --test tests/
+    node --test
 
 The first checks that both formats carry special characters correctly (Arabic text,
-quotes, braces, `|`, `\`, literal `\n` and `\t`, multiple lines). The second also runs
-the database tests on a temporary database, including "nothing is lost when the
-server restarts".
+quotes, braces, `|`, `\`, literal `\n` and `\t`, multiple lines). The second runs every
+`tests/*.test.js` on a temporary database: the database layer (including "nothing is
+lost when the server restarts") and the server itself over real WebSocket and long
+polling connections (several devices per user, the phone list, history of all chats,
+delivery receipts, a resent create-group).
 
 ## Performance test
 

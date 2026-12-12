@@ -167,9 +167,9 @@ Build the page from `design/boards/Dashboard.dc.html` on demo data first:
 |---|---|---|
 | Password, Create account, history across devices | Server uses the DB layer (`db/`). | Done: `accounts` on, history on chat open. |
 | Groups (group chat, New group) | `core.js` routes `group`; `Net.send` takes a group target. | Done: `groups` on. |
-| "On this network" row and "3 people are here" | Presence messages from the server (who is online). | Waiting: `presence` off. |
-| Trip timeline per step (+32, +6, +43 ms) | Server adds `storedAt` to its ack and relays the recipient's ack time to the sender. Until then, show only what the phone measures (sent, then server ack). | Waiting: `tripDetails` is `basic`. |
-| Dashboard figures | A metrics endpoint, such as `GET /stats` or a WebSocket feed. | Partly: the five `GET /stats` numbers are live; the rest waits behind `serverStats`. |
+| "On this network" row and "3 people are here" | Presence messages from the server (who is online). | Done: `presence` on, read from `GET /stats` `phones`. |
+| Trip timeline per step (+32, +6, +43 ms) | Server adds `storedAt` to its ack and relays the recipient's ack time to the sender. Until then, show only what the phone measures (sent, then server ack). | Partly: receipts give "Pushed" and "phone confirmed" at this phone's times; the server's own times wait (`tripDetails` is `basic`). |
+| Dashboard figures | A metrics endpoint, such as `GET /stats` or a WebSocket feed. | Partly: the five numbers, a per-second chart and the phone list are live; the rest waits behind `serverStats`. |
 
 Behind a flag in `client/js/config.js` (`FEATURES`), so each turns on as the server catches up.
 See `docs/mobile-ui.md` for the current list.

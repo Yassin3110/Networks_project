@@ -138,12 +138,20 @@
     toastTimer = setTimeout(() => { toast.hidden = true; }, TOAST_MS);
   }
 
+  // Raises one option of a segmented control (.thumb) and lowers the rest (.off).
+  // classList, not className, so other classes (.press) stay; the colours fade
+  // between the two (see "Segmented controls" in app.css).
+  function setThumb(button, on, offClass) {
+    button.classList.toggle('thumb', on);
+    button.classList.toggle(offClass || 'off', !on);
+  }
+
   // Selects one option of a segmented control (a .track of buttons with
   // data-format): the chosen one becomes the raised .thumb, the others .off.
   function selectFormat(track, value) {
     for (const button of track.querySelectorAll('button[data-format]')) {
       const on = button.dataset.format === value;
-      button.className = on ? 'thumb' : 'off';
+      setThumb(button, on);
       button.setAttribute('aria-checked', on ? 'true' : 'false');
     }
   }
@@ -153,7 +161,7 @@
   function selectTransport(prefix, value) {
     for (const button of $(prefix + '-transport').querySelectorAll('button')) {
       const on = button.dataset.transport === value;
-      button.className = on ? 'thumb' : 'off';
+      setThumb(button, on);
       button.setAttribute('aria-checked', on ? 'true' : 'false');
     }
     const pipe = $(prefix + '-format').querySelector('[data-format="pipe"]');
@@ -163,9 +171,9 @@
 
   // Same for a two-button track whose buttons use aria-pressed (tabs).
   function selectTab(onButton, offButton) {
-    onButton.className = 'thumb';
+    setThumb(onButton, true);
     onButton.setAttribute('aria-pressed', 'true');
-    offButton.className = 'off';
+    setThumb(offButton, false);
     offButton.setAttribute('aria-pressed', 'false');
   }
 
@@ -1004,7 +1012,7 @@
       filter = chip.dataset.filter;
       for (const other of document.querySelectorAll('.chip')) {
         const on = other === chip;
-        other.className = 'chip ' + (on ? 'thumb' : 'chip-off');
+        setThumb(other, on, 'chip-off');
         other.setAttribute('aria-selected', on ? 'true' : 'false');
       }
       renderList();
