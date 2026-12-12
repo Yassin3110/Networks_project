@@ -798,7 +798,7 @@
 
   // One row of the Recent list: avatar, name, last message, time, unread count.
   function makeRow(conversation) {
-    const row = make('button', 'list-row');
+    const row = make('button', 'list-row press');
     row.type = 'button';
 
     const avatar = make('span', conversation.group ? 'avatar group' : 'avatar');
@@ -880,7 +880,7 @@
     $('online-count').textContent = online.length + ' online';
     for (const person of knownPeople()) {
       const here = online.includes(person);
-      const button = make('button', here ? 'person' : 'person away');
+      const button = make('button', here ? 'person press' : 'person press away');
       button.type = 'button';
       const avatar = make('span', here ? 'avatar lg' : 'avatar lg away');
       fillAvatar(avatar, person.name);
@@ -907,7 +907,10 @@
 
   // ---------- Tab bar ----------
 
-  $('tab-chats').addEventListener('click', (event) => event.preventDefault());
+  // Chats is the screen already open: tapping it goes back to the top of the list.
+  $('tab-chats').addEventListener('click', () => {
+    document.querySelector('#list-screen .list-scroll').scrollTop = 0;
+  });
   $('tab-people').addEventListener('click', (event) => {
     event.preventDefault();
     openNewChat('person');
@@ -916,6 +919,7 @@
     event.preventDefault();
     meSheet.hidden = false;
     hideMessageBanner();
+    sheetOpened(meSheet);
   });
 
   // ---------- Sheets ----------
@@ -934,7 +938,67 @@
     });
   }
 
+  // ---------- Keyboard and screen readers in sheets ----------
+  // A sheet is a modal dialog: focus moves into it when it opens, Tab stays
+  // inside it, and when it closes focus goes back to what opened it.
+  let focusBeforeSheet = null;
+
+  function sheetOpened(scrim, target) {
+    focusBeforeSheet = document.activeElement;
+    const first = target || scrim.querySelector('.btn-close');
+    // Opened by a tap: focus moves (screen readers follow it) without the
+    // keyboard ring. Opened from the keyboard, the ring shows as usual.
+    const byKeyboard = focusBeforeSheet !== null && focusBeforeSheet.matches(':focus-visible');
+    if (first) first.focus({ focusVisible: byKeyboard });
+  }
+
+  // Called by a MutationObserver whenever a sheet is hidden again.
+  // A message bubble is drawn again when the trip sheet closes, so it is found
+  // again by its message id.
+  function sheetClosed() {
+    if (sheetOpen()) return;
+    let target = focusBeforeSheet;
+    if (target && !document.contains(target) && target.closest('[data-id]')) {
+      const id = target.closest('[data-id]').dataset.id;
+      target = messageList.querySelector('[data-id="' + CSS.escape(id) + '"] .bubble');
+    }
+    if (target && document.contains(target) && !target.closest('[hidden]')) {
+      target.focus();
+    }
+    focusBeforeSheet = null;
+  }
+  const sheetWatcher = new MutationObserver(() => {
+    if (!sheetOpen()) sheetClosed();
+  });
+  for (const scrim of [newChatSheet, meSheet, tripSheet]) {
+    sheetWatcher.observe(scrim, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  // The controls Tab can reach inside an element, in order.
+  function focusables(root) {
+    return [...root.querySelectorAll('button, a[href], input, textarea, select')]
+      .filter((el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length > 0);
+  }
+
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab' && sheetOpen()) {
+      const open = [newChatSheet, meSheet, tripSheet].find((scrim) => !scrim.hidden);
+      const list = focusables(open.querySelector('.sheet'));
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!open.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+      return;
+    }
     if (event.key === 'Escape') closeSheets();
   });
 
@@ -955,7 +1019,7 @@
     setSheetMode(mode);
     newChatSheet.hidden = false;
     hideMessageBanner();
-    if (mode === 'person') newChatName.focus();
+    sheetOpened(newChatSheet, mode === 'person' ? newChatName : null); // New group: no keyboard over the people list
   }
 
   function setSheetMode(mode) {
@@ -997,7 +1061,7 @@
     for (const person of knownPeople()) {
       const here = online.includes(person);
       const picked = groupPicks.has(person.name);
-      const row = make('button', 'pick-row');
+      const row = make('button', 'pick-row press');
       row.type = 'button';
       row.setAttribute('role', 'checkbox');
       row.setAttribute('aria-checked', picked ? 'true' : 'false');
@@ -1395,7 +1459,7 @@
       if (reason === '') return false;
       const note = make('li', 'bubble-note', reason);
       if (message.suggest) {
-        const link = make('button', 'link-button', message.suggest);
+        const link = make('button', 'link-button press', message.suggest);
         link.type = 'button';
         link.addEventListener('click', () => openConversation(message.suggest, true));
         const ask = make('span', 'nowrap');
@@ -1543,7 +1607,7 @@
     }
 
     const failed = message.status === 'failed';
-    const bubble = make('button', 'bubble mine' + (failed ? ' failed' : ''));
+    const bubble = make('button', 'bubble mine press' + (failed ? ' failed' : ''));
     bubble.type = 'button';
     fillBubble(bubble, message, false);
     bubble.addEventListener('click', () => {
@@ -1688,6 +1752,7 @@
     renderWire(sentFormat);
     tripSheet.hidden = false;
     hideMessageBanner();
+    sheetOpened(tripSheet);
   }
 
   // "amr-1765309327410-13" -> "amr-…-13": who sent it and the counter.

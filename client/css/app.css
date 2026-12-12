@@ -272,6 +272,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   appearance: none;
 }
 
+/* Keyboard focus shows on the box, like the other fields. */
+.search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
 /* ---------- Segmented controls and chips ---------- */
 
 /* Track that holds the options; each option gets .thumb (selected) or .off. */
@@ -730,7 +733,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   height: 50px;
   border-radius: var(--r-btn);
   border: 1px solid transparent;
+  background: transparent;
   color: var(--text-2);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 600;
   text-decoration: none;
@@ -1041,7 +1046,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   background: var(--surface);
   outline: none;
 }
-.composer textarea:focus { border-color: var(--accent); }
+.composer textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 
 /* ================================================================

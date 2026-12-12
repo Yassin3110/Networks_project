@@ -163,16 +163,16 @@ Build the page from `design/boards/Dashboard.dc.html` on demo data first:
 
 ## 4. Waiting on the server (do not fake in the real UI)
 
-| UI feature | Needs |
-|---|---|
-| Password, Create account, history across devices | Server uses the DB layer on `main` (`db/accounts.js`, `db/storage.js`). |
-| Groups (group chat, New group) | `core.js` routes `group`; `Net.send` takes a group target. |
-| "On this network" row and "3 people are here" | Presence messages from the server (who is online). |
-| Trip timeline per step (+32, +6, +43 ms) | Server adds `storedAt` to its ack and relays the recipient's ack time to the sender. Until then, show only what the phone measures (sent, then server ack). |
-| Dashboard figures | A metrics endpoint, such as `GET /stats` or a WebSocket feed. |
+| UI feature | Needs | Status |
+|---|---|---|
+| Password, Create account, history across devices | Server uses the DB layer (`db/`). | Done: `accounts` on, history on chat open. |
+| Groups (group chat, New group) | `core.js` routes `group`; `Net.send` takes a group target. | Done: `groups` on. |
+| "On this network" row and "3 people are here" | Presence messages from the server (who is online). | Waiting: `presence` off. |
+| Trip timeline per step (+32, +6, +43 ms) | Server adds `storedAt` to its ack and relays the recipient's ack time to the sender. Until then, show only what the phone measures (sent, then server ack). | Waiting: `tripDetails` is `basic`. |
+| Dashboard figures | A metrics endpoint, such as `GET /stats` or a WebSocket feed. | Partly: the five `GET /stats` numbers are live; the rest waits behind `serverStats`. |
 
-Behind a flag in `client/js/config.js` (`FEATURES = { groups: false, accounts: false, presence: false, tripDetails: 'basic' }`),
-so each turns on as the server catches up.
+Behind a flag in `client/js/config.js` (`FEATURES`), so each turns on as the server catches up.
+See `docs/mobile-ui.md` for the current list.
 
 ---
 
