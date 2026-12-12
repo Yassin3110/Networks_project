@@ -39,7 +39,7 @@ a { color: var(--accent-text); }
 .card-sub { margin: 4px 0 14px; font-size: 13px; color: var(--text-2); }
 .row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 14px; }
 .row > section { box-sizing: content-box; } /* as on the board: padding comes on top of the flex size */
-.figures + .row, .no-stats + .row { margin-top: 16px; } /* the chart row sits 16 px under the figures, as on the board */
+.figures + .row { margin-top: 16px; } /* the chart row sits 16 px under the figures, as on the board */
 
 
 /* ================================================================
@@ -137,8 +137,8 @@ a { color: var(--accent-text); }
 .beat-pill.late { background: var(--red-soft); border-color: var(--red-line); color: var(--red-text); }
 .beat-pill.late .dot { background: var(--red-line); }
 
-.no-stats { margin-top: 18px; padding: 18px 20px; max-width: 640px; }
-.no-stats p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+/* Live view: one quiet line at the bottom that points at the demo. */
+.demo-line { margin: 28px 0 0; font-size: 13px; color: var(--text-2); }
 
 .figures {
   margin-top: 18px;
@@ -198,6 +198,12 @@ a { color: var(--accent-text); }
 .stack .json { flex: 1; background: var(--json); }
 .x-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); margin-top: 8px; }
 
+/* Live chart: one bar per second, in the accent (not a format colour: it counts both). */
+.live-chart { margin-top: 0; }
+.live-chart .bars { gap: 2px; }
+.live-chart .stack { background: var(--accent); border-radius: 2px 2px 0 0; }
+.live-chart .bar.empty .stack { background: none; }
+
 
 /* ================================================================
    5. JSON vs Pipe
@@ -255,6 +261,10 @@ a { color: var(--accent-text); }
 .format-pill.pipe { background: var(--pipe-soft); border: 1px solid var(--pipe); }
 .format-pill.pipe::before { background: var(--pipe); }
 
+.live-t { min-width: 440px; }
+.live-t td:nth-child(3) { white-space: nowrap; }
+.t .empty-row td { color: var(--text-2); text-align: center; }
+
 .beat { color: var(--green-text); font-weight: 600; }
 .beat.late { color: var(--red-text); }
 
@@ -277,3 +287,30 @@ a { color: var(--accent-text); }
 .log-lines .when { color: var(--code-dim); }
 .log-lines .ok { color: var(--code-key); }
 .log-lines .warn { color: var(--code-str); }
+
+
+/* ================================================================
+   8. Phone width: the side menu becomes one top row
+   ================================================================ */
+
+@media (max-width: 719px) {
+  .page { flex-direction: column; flex-wrap: nowrap; }
+  .side {
+    flex: none;
+    max-width: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border-width: 0 0 1px;
+  }
+  .brand { flex: 1; min-width: 0; }
+  .side-nav { margin: 0; flex-direction: row; }
+  .side-nav a { padding: 10px 14px; }
+  .side-nav a:not(:first-child) { display: none; } /* the sections are one scroll away */
+  .open-card { display: none; }
+  .theme-wide { margin: 0; width: 44px; flex-shrink: 0; }
+  .theme-wide #theme-word { display: none; } /* the button keeps its aria-label */
+  .content { flex: none; padding: 22px 16px 32px; }
+  .page-title { font-size: 26px; }
+}

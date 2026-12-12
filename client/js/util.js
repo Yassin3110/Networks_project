@@ -70,15 +70,19 @@
 
   // The four people in the design have their own avatar colour token. Anyone
   // else gets one of the same four, picked from their name, so a name always
-  // gets the same colour (like String.hashCode() % 4 in Java).
+  // gets the same colour.
   const AVATAR_NAMES = ['yassin', 'ali', 'nour', 'omar'];
 
+  // FNV-1a, 32-bit: mixes every character into the hash, so similar names
+  // ("alice", "bob", "carol") spread over all four colours. (A plain
+  // hash * 31 + char, like Java's String.hashCode(), sent most names to one colour.)
   function hashIndex(name, size) {
-    let hash = 0;
+    let hash = 0x811c9dc5;                    // FNV offset basis
     for (const ch of name) {
-      hash = (hash * 31 + ch.codePointAt(0)) | 0;
+      hash ^= ch.codePointAt(0);
+      hash = Math.imul(hash, 0x01000193);     // FNV prime, multiplied as a 32-bit int
     }
-    return Math.abs(hash) % size;
+    return (hash >>> 0) % size;               // >>> 0 reads it as unsigned
   }
 
   function avatarColor(name) {

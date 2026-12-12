@@ -9,7 +9,9 @@
     /js/demo.js          example figures for /dashboard.html?demo=1 (matches design/screens)
     /js/util.js          clock, 24-hour times, small DOM helpers
     /js/dashboard.js     reads the stats and draws the page
-  data-feature="serverStats" marks every part that needs the server's figures.
+  data-feature="serverStats" marks every part that needs figures the server does not send yet.
+  The live view (no ?demo=1) draws #live-row from GET /stats: the five numbers, a
+  messages-per-second chart from this page's own readings, and the phone list.
 -->
 <html lang="en">
 <head>
@@ -17,6 +19,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="">
   <title>lamma server</title>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
   <script src="/js/theme.js"></script>
   <link rel="preload" href="/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/unbounded-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -69,10 +72,42 @@
     <!-- Quiet strip of key figures (live: the five numbers of GET /stats) -->
     <div id="figures" class="figures"></div>
 
-    <!-- While the server sends only those five numbers (flag off) -->
-    <div id="no-stats" class="card no-stats">
-      <h2 class="card-title">Not on the server yet</h2>
-      <p>The chart, the JSON vs Pipe comparison, the phone list and the event log need figures the server does not send yet. Open <a href="/dashboard.html?demo=1">the demo</a> to see them with example figures.</p>
+    <!-- Live (flag off): what this page can draw from GET /stats itself -->
+    <div class="row" id="live-row">
+      <section class="card chart-card" aria-labelledby="live-chart-title">
+        <div class="card-head">
+          <h2 id="live-chart-title" class="card-title">Messages per second</h2>
+        </div>
+        <p class="card-sub">Last minute, read by this page every second</p>
+        <div class="chart live-chart">
+          <div class="y-axis"><span class="y-top"></span><span class="y-mid"></span><span class="y-zero">0</span></div>
+          <div class="plot">
+            <div class="grid-line top"></div>
+            <div class="grid-line mid"></div>
+            <div class="grid-line base"></div>
+            <div id="live-bars" class="bars" role="img" aria-label="Messages per second, last minute"></div>
+          </div>
+          <div></div>
+          <div class="x-axis"><span>60 s ago</span><span>30 s ago</span><span>now</span></div>
+        </div>
+      </section>
+      <section id="live-phones" class="card phones-card" aria-labelledby="live-phones-title">
+        <h2 id="live-phones-title" class="card-title">Connected phones</h2>
+        <div class="table-wrap">
+          <table class="t live-t">
+            <thead>
+              <tr>
+                <th scope="col">User</th>
+                <th scope="col">Address</th>
+                <th scope="col">Connection</th>
+                <th scope="col">Format</th>
+                <th scope="col" class="num">Since</th>
+              </tr>
+            </thead>
+            <tbody id="live-phone-rows"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
     <!-- Chart + protocol comparison -->
@@ -137,6 +172,8 @@
         <div id="log-lines" class="log-lines"></div>
       </section>
     </div>
+
+    <p id="demo-line" class="demo-line">Delivery times, JSON vs Pipe and the event log are not measured yet. <a href="/dashboard.html?demo=1">See them in the demo</a>.</p>
   </main>
 </div>
 </body>

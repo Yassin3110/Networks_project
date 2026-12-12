@@ -66,8 +66,7 @@
   let loginTransport = 'ws';  // the connection picked on the log in screen
   let connection = 'offline'; // last status from net.js: "connecting", "online", "offline"
   let everOnline = false;     // true after the first successful connect
-  let onlineAt = 0;           // when the socket opened (hello was sent right then)
-  let rttMs = null;           // last measured time to the server and back, in ms
+  let rttMs = null;           // last measured time to the server and back, in ms (see measureServer)
   let openChat = null;        // key of the conversation on screen, or null
   let filter = 'all';         // chat list chips: "all", "people" or "groups"
   let groupPicks = new Set(); // people ticked in "New group" (Java: HashSet<String>)
@@ -535,7 +534,6 @@
     netInfo = info || { attempt: 0, retryInMs: 0 };
     const now = Date.now();
     if (status === 'online') {
-      onlineAt = netInfo.since || now; // long polling: when the hello left
       everOnline = true;
     } else if (connection === 'online') {
       downSince = now;           // the connection just dropped
@@ -557,6 +555,29 @@
     }
     renderConnection();
   }
+
+  // ---------- Time to the server ----------
+  // "38 ms to the server": how long a small GET /stats takes there and back.
+  // Measured after every login, then every 30 s while online. Never from the
+  // hello: its answer waits for the server to check the password (seconds).
+  // A message's own ack (handleAck) also updates it.
+  const MEASURE_EVERY_MS = 30000;
+
+  async function measureServer() {
+    if (DEMO || me === null) return;
+    const started = performance.now();
+    try {
+      const response = await fetch('/stats', { cache: 'no-store' });
+      await response.json();
+      if (!response.ok) return;
+      rttMs = Math.round(performance.now() - started);
+      if (!screens.list.hidden) renderStatus();
+    } catch (err) { /* no answer: keep the last measurement */ }
+  }
+
+  setInterval(() => {
+    if (connection === 'online' && document.visibilityState === 'visible') measureServer();
+  }, MEASURE_EVERY_MS);
 
   // ---------- Offline, Reconnecting, Caught up ----------
 
@@ -1695,8 +1716,19 @@
   function openTrip(id) {
     const message = ChatStore.findMessage(id);
     if (message === null) return;
-    tripMessage = message;
     dismissTip();
+    renderTrip(message);
+    selectFormat($('wire-format'), message.format || format);
+    renderWire(message.format || format);
+    tripSheet.hidden = false;
+    hideMessageBanner();
+    sheetOpened(tripSheet);
+  }
+
+  // Fills the trip sheet for one message. Called again while it is open when a
+  // receipt arrives, so "phone confirmed" appears without closing it.
+  function renderTrip(message) {
+    tripMessage = message;
 
     // The message, ringed, above the dimmed chat.
     const top = $('trip-bubble');
@@ -1735,6 +1767,31 @@
         time: '+' + trip.confirmedMs + ' ms',
         note: 'Delivered ' + (trip.pushedMs + trip.confirmedMs) + ' ms after the server stored it. This is when you see ✓✓.',
       });
+    } else if (!trip) {
+      // What this phone heard: the server's ack said "delivered" (it pushed the
+      // message at once), and later the receipt (their phone confirmed it).
+      if (message.group) {
+        if (message.deliveredTo !== undefined) {
+          steps.push({
+            title: 'Delivered to ' + message.deliveredTo + ' of ' + message.memberCount,
+            time: Util.timeExact(message.confirmedAt),
+            note: message.deliveredTo >= message.memberCount
+              ? 'Every member\'s phone confirmed it. This is when you see ✓✓.'
+              : 'The others get it when their phones connect.',
+          });
+        }
+      } else {
+        if (message.pushed && message.ackedAt) {
+          steps.push({ title: 'Pushed to ' + message.to + '\'s phone', time: Util.timeExact(message.ackedAt), note: 'Their phone was online, so the server sent it on at once.' });
+        }
+        if (message.confirmedAt) {
+          steps.push({
+            title: message.to + '\'s phone confirmed',
+            time: Util.timeExact(message.confirmedAt),
+            note: 'Delivered ' + Math.max(0, message.confirmedAt - sentAt) + ' ms after you sent it. This is when you see ✓✓.',
+          });
+        }
+      }
     }
     renderSteps(steps, footer);
 
@@ -1744,15 +1801,11 @@
     summary.replaceChildren();
     if (trip && trip.pushedMs !== undefined) {
       summary.append(make('strong', null, (trip.storedMs + trip.pushedMs + trip.confirmedMs) + ' ms'), ' end to end. ');
+    } else if (!trip && !message.group && message.confirmedAt && message.pushed) {
+      summary.append(make('strong', null, Math.max(0, message.confirmedAt - sentAt) + ' ms'), ' end to end. ');
     }
     summary.append(make('strong', null, Util.byteLength(encoded(message, sentFormat)) + ' bytes'),
       ' as ' + FORMAT_NAMES[sentFormat] + '.');
-
-    selectFormat($('wire-format'), sentFormat);
-    renderWire(sentFormat);
-    tripSheet.hidden = false;
-    hideMessageBanner();
-    sheetOpened(tripSheet);
   }
 
   // "amr-1765309327410-13" -> "amr-…-13": who sent it and the counter.
@@ -1974,14 +2027,16 @@
     }
   }
 
-  // Server ack texts: "hello <name>" (answer to our hello), "delivered",
-  // "queued" (recipient offline, stored for later), "duplicate" (the server
-  // already had this id: our first ack was lost).
+  // Server ack texts: "hello <name>" (answer to our hello), "delivered" (pushed
+  // to the recipient's phone right away), "queued" (recipient offline, stored for
+  // later), "duplicate" (the server already had this id: our first ack was lost).
+  // Later, a receipt: the recipient's phone confirmed it. Same shape, from "server":
+  // "delivered" for one person (told apart from the ack because the ack came first),
+  // "delivered 2 of 3" for a group (2 of the 3 other members have it).
   function handleAck(ack) {
     const now = Date.now();
     if (typeof ack.text === 'string' && ack.text.startsWith('hello ')) {
-      // hello was sent the moment the socket opened, so this is one round trip.
-      if (onlineAt !== 0) rttMs = now - onlineAt;
+      measureServer(); // the hello's own answer is slow (the server checks the password), so time a plain request
       // The server now replays what waited for me. "New since" counts from the
       // drop, or after a reload from when this phone was last online.
       startCatchUp(downSince || seenAt);
@@ -2003,14 +2058,29 @@
       return;
     }
     let status = message.status;
-    if (ack.text === 'delivered') {
+    const extra = {};
+    const groupReceipt = /^delivered (\d+) of (\d+)$/.exec(ack.text || '');
+    if (groupReceipt) {
+      // A group member's phone confirmed it: ✓✓ once every member has it.
+      extra.deliveredTo = Number(groupReceipt[1]);
+      extra.memberCount = Number(groupReceipt[2]);
+      extra.confirmedAt = now;
+      if (extra.deliveredTo >= extra.memberCount) status = 'delivered';
+      else if (status !== 'delivered') status = 'sent';
+    } else if (ack.text === 'delivered' && message.ackedAt && !message.group) {
+      // The receipt: their phone confirmed it (it may have waited while they were offline).
       status = 'delivered';
+      if (!message.confirmedAt) extra.confirmedAt = now;
+    } else if (ack.text === 'delivered') {
+      // The server's ack: it pushed the message to every recipient's phone just now.
+      // A group stays ✓ until the members' phones confirm ("Delivered to N of M").
+      extra.pushed = true;
+      status = message.group ? (status === 'delivered' ? status : 'sent') : 'delivered';
     } else if (ack.text === 'queued') {
       if (status !== 'delivered') status = 'sent';
     } else if (ack.text === 'duplicate') {
-      if (status === 'sending') status = 'sent';
+      if (status === 'sending' || status === 'failed') status = 'sent';
     }
-    const extra = {};
     if (ack.text === 'queued') extra.queued = true;     // recipient was offline: "Waiting for the recipient"
     if (ack.text === 'duplicate' && !message.duplicateAt) {
       extra.duplicateAt = now;                           // first ack lost, resent: "Sent twice, shown once"
@@ -2024,7 +2094,9 @@
       }
     }
     if (status !== message.status || Object.keys(extra).length > 0) {
-      refreshBubble(ChatStore.updateStatus(ack.id, status, message.reason, extra));
+      const updated = ChatStore.updateStatus(ack.id, status, status === 'failed' ? message.reason : null, extra);
+      refreshBubble(updated);
+      if (tripMessage !== null && tripMessage.id === ack.id && !tripSheet.hidden) renderTrip(updated);
     }
     if (!screens.list.hidden) renderList();
   }

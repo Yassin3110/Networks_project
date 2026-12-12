@@ -24,6 +24,13 @@
   <!-- theme.js fills in the colour from the --bg token -->
   <meta name="theme-color" content="">
   <title>lamma</title>
+  <!-- Icons (rendered from the lamma logo) and "Add to Home Screen" -->
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="lamma">
   <!-- First, and not deferred: sets light/dark before anything is drawn (no flash) -->
   <script src="/js/theme.js"></script>
   <!-- Fonts are self-hosted in /fonts; phones on the LAN may have no internet -->
@@ -86,6 +93,8 @@
         <p id="password-error" class="form-error field-error" hidden></p>
       </div>
 
+      <!-- Two rows on one grid, so both pickers start at the same left edge -->
+      <div class="format-box"><div class="format-grid">
       <div class="format-row">
         <span class="format-label">Message format</span>
         <div class="track small" role="radiogroup" aria-label="Message format" id="login-format">
@@ -101,6 +110,7 @@
           <button type="button" role="radio" aria-checked="false" class="off" data-transport="poll">Long polling</button>
         </div>
       </div>
+      </div></div>
       <p class="pipe-note" id="login-pipe-note" hidden>Long polling sends JSON only, so Pipe is off.</p>
 
       <p id="login-error" class="form-error" hidden></p>
@@ -253,6 +263,7 @@
           </button>
         </div>
         <p class="me-line">Signed in as <strong id="me-name"></strong></p>
+        <div class="format-box"><div class="format-grid">
         <div class="format-row">
           <span class="format-label">Message format</span>
           <div class="track small" role="radiogroup" aria-label="Message format" id="me-format">
@@ -267,6 +278,7 @@
             <button type="button" role="radio" aria-checked="false" class="off" data-transport="poll">Long polling</button>
           </div>
         </div>
+        </div></div>
         <p class="pipe-note" id="me-pipe-note" hidden>Long polling sends JSON only, so Pipe is off.</p>
         <button type="button" id="logout-button" class="chip-off press btn-main btn-quiet">Log out</button>
       </div>
@@ -300,7 +312,7 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
       </button>
       <label for="composer-text" class="sr-only">Message</label>
-      <textarea id="composer-text" rows="1" maxlength="2000" enterkeyhint="send"></textarea>
+      <textarea id="composer-text" rows="1" maxlength="2000"></textarea>
       <button type="submit" id="send-button" class="tinted press btn-square" aria-label="Send">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"></path></svg>
       </button>
