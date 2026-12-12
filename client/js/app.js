@@ -1918,14 +1918,16 @@
           });
         }
       } else {
+        // ✓✓ shows at the push when the server pushed it at once, otherwise at the receipt.
         if (message.pushed && message.ackedAt) {
-          steps.push({ title: 'Pushed to ' + message.to + '\'s phone', time: Util.timeExact(message.ackedAt), note: 'Their phone was online, so the server sent it on at once.' });
+          steps.push({ title: 'Pushed to ' + message.to + '\'s phone', time: Util.timeExact(message.ackedAt), note: 'Their phone was online, so the server sent it on at once. This is when you see ✓✓.' });
         }
         if (message.confirmedAt) {
           steps.push({
             title: message.to + '\'s phone confirmed',
             time: Util.timeExact(message.confirmedAt),
-            note: 'Delivered ' + Math.max(0, message.confirmedAt - sentAt) + ' ms after you sent it. This is when you see ✓✓.',
+            note: 'Delivered ' + Math.max(0, message.confirmedAt - sentAt) + ' ms after you sent it.'
+              + (message.pushed ? '' : ' This is when you see ✓✓.'),
           });
         }
       }

@@ -361,7 +361,9 @@
     const list = (Array.isArray(phones) ? phones : []).slice().sort((a, b) => a.since - b.since);
     if (list.length === 0) {
       const row = make('tr', 'empty-row');
+      row.setAttribute('role', 'row');
       const cell = make('td', null, 'No phones logged in right now.');
+      cell.setAttribute('role', 'cell');
       cell.colSpan = 5;
       row.append(cell);
       rows.append(row);
@@ -369,8 +371,10 @@
     }
     for (const phone of list) {
       const row = make('tr');
+      row.setAttribute('role', 'row');
       const user = make('th', null, phone.user);
       user.scope = 'row';
+      user.setAttribute('role', 'rowheader');
       const format = make('td');
       const name = FORMAT_NAMES[phone.format] || String(phone.format);
       format.append(make('span', 'format-pill ' + (phone.format === 'pipe' ? 'pipe' : 'json'), name));
@@ -379,6 +383,7 @@
         make('td', null, TRANSPORT_NAMES[phone.transport] || String(phone.transport)),
         format,
         make('td', 'num', Util.time(phone.since)));
+      for (const cell of row.querySelectorAll('td')) cell.setAttribute('role', 'cell');
       rows.append(row);
     }
   }

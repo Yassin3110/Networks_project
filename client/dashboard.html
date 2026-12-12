@@ -95,17 +95,19 @@
       <section id="live-phones" class="card phones-card" aria-labelledby="live-phones-title">
         <h2 id="live-phones-title" class="card-title">Connected phones</h2>
         <div class="table-wrap">
-          <table class="t live-t">
-            <thead>
-              <tr>
-                <th scope="col">User</th>
-                <th scope="col">Address</th>
-                <th scope="col">Connection</th>
-                <th scope="col">Format</th>
-                <th scope="col" class="num">Since</th>
+          <!-- Explicit roles: on a phone the rows are drawn as two-line grids, and
+               some browsers drop table semantics when a row's display changes. -->
+          <table class="t live-t" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">User</th>
+                <th scope="col" role="columnheader">Address</th>
+                <th scope="col" role="columnheader">Connection</th>
+                <th scope="col" role="columnheader">Format</th>
+                <th scope="col" role="columnheader" class="num">Since</th>
               </tr>
             </thead>
-            <tbody id="live-phone-rows"></tbody>
+            <tbody id="live-phone-rows" role="rowgroup"></tbody>
           </table>
         </div>
       </section>

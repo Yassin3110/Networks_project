@@ -154,9 +154,13 @@ get `data-feature="demo"` (visible only in demo mode): no dead buttons in the re
   `to` for mine and `from` for theirs.
 - Text fields are at least 16 px (iPhones zoom in on smaller ones). The composer has no
   `enterkeyhint`: on touch, Enter adds a line and the Send button sends.
-- Label + control rows that must line up (Message format, Connection) share one grid
-  (`.format-grid`, rows `display: contents`). A hint that may not fit moves to its own line
-  with a container query on `.format-box`, not a viewport media query.
+- Label + control rows that must line up (Message format, Connection) share one two-column
+  grid (`.format-grid`, rows `display: contents`). Pin every child's `grid-column`: with
+  `display: contents` rows, auto-placement would flow a short row into the row above. A picker
+  with a hint shares one flex box (`.format-pick`, `space-between`); the hint wraps under the
+  picker through a container query on `.format-box`, not a viewport media query.
+- Tables on phone width (the live phone list): below 520 px each row becomes a two-line grid,
+  the header stays for screen readers only, and explicit ARIA table roles keep the semantics.
 - Segmented options and chips carry `.press` too. Switch them with `classList` (`setThumb`),
   never `className =`, or `.press` is lost. `.press.thumb` / `.press.off` / `.press.chip-off`
   list both transitions (colour fade and press), and reduce motion turns both off.
