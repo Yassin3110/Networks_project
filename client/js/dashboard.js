@@ -80,6 +80,7 @@
     const live = !DEMO && !FEATURES.serverStats;
     $('live-row').hidden = !live;
     $('demo-line').hidden = !live;
+    $('live-nav').hidden = !live;
   }
 
   // ---------- Theme button ----------

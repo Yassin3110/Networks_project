@@ -221,12 +221,22 @@
     }
   }
 
-  // ---------- Presence (who is online; demo data until the server sends it) ----------
+  // ---------- Presence (who is online) ----------
+  // Live: GET /stats lists every logged-in connection (phones: [{ user, since, ... }]).
+  // The app reads it every PRESENCE_MS while the page is visible. A user on two
+  // phones counts once, from their earliest login. A phone on long polling stays
+  // in the list for up to 30 s after it leaves (the server's offline sweep).
+  // Demo: the people in demo.js, online from their "since" time.
+  const PRESENCE_MS = 5000;
+  let presence = [];          // [{ name, since }] online now, oldest login first, not counting me
+  let presenceKey = '';       // the list as a string, to re-draw only when it changes
+  let presenceTimer = null;
 
   // People who were online at the given time, not counting me.
   function onlinePeople(time) {
-    if (!FEATURES.presence || !DEMO) return [];
-    return DEMO.people.filter((p) => p.name !== DEMO.me && p.since !== null && p.since <= time);
+    if (!FEATURES.presence) return [];
+    if (DEMO) return DEMO.people.filter((p) => p.name !== DEMO.me && p.since !== null && p.since <= time);
+    return presence.filter((p) => p.name !== me); // me may have logged in since the last read
   }
 
   function isOnline(name) {
@@ -234,17 +244,94 @@
   }
 
   // Everyone the app knows on this network (online or not), not counting me.
-  // Who "New group" offers. With presence (demo only for now): everyone on the
-  // network. Without it: the people I already chat with, plus anyone added by username.
+  // Who "New group" and "On this network" offer: whoever is online (in the order
+  // they joined), then the people I already chat with, then anyone added by username.
   function knownPeople() {
     if (FEATURES.presence && DEMO) return DEMO.people.filter((p) => p.name !== DEMO.me);
-    const names = ChatStore.listConversations()
-      .filter((c) => !c.group && c.key !== me)
-      .map((c) => c.key);
-    for (const name of addedPeople) {
+    const names = onlinePeople(Clock.now()).map((p) => p.name);
+    const chats = ChatStore.listConversations().filter((c) => !c.group && c.key !== me).map((c) => c.key);
+    for (const name of chats.concat(addedPeople)) {
       if (!names.includes(name)) names.push(name);
     }
     return names.map((name) => ({ name: name }));
+  }
+
+  // Turns the server's phone list into presence: one entry per user, leaving me out.
+  function readPhones(phones) {
+    const firstSeen = new Map(); // name -> earliest login (Java: HashMap<String, Long>)
+    for (const phone of Array.isArray(phones) ? phones : []) {
+      if (!phone || typeof phone.user !== 'string' || phone.user === me) continue;
+      const since = Number(phone.since) || 0;
+      if (!firstSeen.has(phone.user) || since < firstSeen.get(phone.user)) firstSeen.set(phone.user, since);
+    }
+    return Array.from(firstSeen, ([name, since]) => ({ name: name, since: since }))
+      .sort((a, b) => a.since - b.since || a.name.localeCompare(b.name));
+  }
+
+  // Reads who is online and re-draws what shows it, if anything changed.
+  async function readPresence() {
+    if (DEMO || !FEATURES.presence || document.visibilityState !== 'visible') return;
+    let stats;
+    try {
+      const response = await fetch('/stats', { cache: 'no-store' });
+      if (!response.ok) return;
+      stats = await response.json();
+    } catch (err) {
+      return; // server down: keep the last list; the connection states say the rest
+    }
+    const next = readPhones(stats.phones);
+    const key = next.map((p) => p.name).join(',');
+    presence = next;
+    if (key === presenceKey) return;
+    presenceKey = key;
+    renderPresence();
+  }
+
+  // Re-draws every place that shows who is online.
+  function renderPresence() {
+    if (!screens.login.hidden) renderLoginHere();
+    if (!screens.list.hidden) renderList();
+    if (!screens.chat.hidden && openChat !== null) renderChatHeader(ChatStore.ensureConversation(openChat));
+    if (!newChatSheet.hidden && !$('group-pane').hidden) renderPeoplePick();
+  }
+
+  function startPresence() {
+    if (DEMO || !FEATURES.presence) return;
+    clearInterval(presenceTimer);
+    readPresence();
+    presenceTimer = setInterval(readPresence, PRESENCE_MS);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') readPresence();
+  });
+
+  // "Did you mean omar?" for a name nobody has: the closest name this phone
+  // knows (online or chatted with), at most 2 letters different.
+  function closestName(name) {
+    let best = null;
+    let bestDistance = 3;
+    for (const person of knownPeople()) {
+      const distance = editDistance(name.toLowerCase(), person.name.toLowerCase());
+      if (person.name !== name && distance < bestDistance) {
+        best = person.name;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  // Levenshtein distance: how many letters to add, remove or change to turn a into b.
+  function editDistance(a, b) {
+    let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const current = [i];
+      for (let j = 1; j <= b.length; j++) {
+        current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      previous = current;
+    }
+    return previous[b.length];
   }
 
   // ---------- Theme switch ----------
@@ -322,7 +409,7 @@
   // "3 people are here": who was online when this phone opened the log in screen.
   function renderLoginHere() {
     const card = $('login-here');
-    const people = DEMO ? onlinePeople(DEMO.loginAt) : [];
+    const people = onlinePeople(DEMO ? DEMO.loginAt : Clock.now());
     card.hidden = people.length === 0;
     if (card.hidden) return;
     const avatars = $('login-here-avatars');
@@ -900,7 +987,7 @@
     const online = onlinePeople(Clock.now());
     $('online-count').textContent = online.length + ' online';
     for (const person of knownPeople()) {
-      const here = online.includes(person);
+      const here = online.some((p) => p.name === person.name);
       const button = make('button', here ? 'person press' : 'person press away');
       button.type = 'button';
       const avatar = make('span', here ? 'avatar lg' : 'avatar lg away');
@@ -1080,7 +1167,7 @@
     list.replaceChildren();
     const online = onlinePeople(Clock.now());
     for (const person of knownPeople()) {
-      const here = online.includes(person);
+      const here = online.some((p) => p.name === person.name);
       const picked = groupPicks.has(person.name);
       const row = make('button', 'pick-row press');
       row.type = 'button';
@@ -1109,7 +1196,9 @@
     // The group size counts you as well.
     const count = groupPicks.size;
     $('picked-count').textContent = String(count);
-    $('add-person').hidden = FEATURES.presence;
+    // Live, people who are offline can still be added by username; the demo
+    // shows the board, where everyone on the network is in the list.
+    $('add-person').hidden = FEATURES.presence && !!DEMO;
     const button = $('create-group');
     if (creatingId !== null) {
       button.textContent = 'Creating group';
@@ -1308,6 +1397,14 @@
     historyRequests.set(id, key);
   }
 
+  // Asks for the newest messages of ALL my chats at once (no "to", no "group").
+  // Each item has "to" or "group", so handleHistory files it under its own chat.
+  const ALL_CHATS = '*';
+  function requestAllHistory() {
+    if (DEMO || me === null || connection !== 'online') return;
+    historyRequests.set(Net.history(null, null), ALL_CHATS);
+  }
+
   // The answer: one "history" message whose text is a JSON list, oldest first.
   // Messages already on this phone are skipped (same id); the rest go in by time.
   function handleHistory(answer) {
@@ -1321,6 +1418,15 @@
       return; // not a list: keep what we have
     }
     if (!Array.isArray(list)) return;
+    if (key === ALL_CHATS) {
+      mergeAllChats(list);
+      return;
+    }
+    mergeChat(key, list);
+  }
+
+  // One chat's history: the messages go in, then the screen is drawn again.
+  function mergeChat(key, list) {
     const incoming = [];
     for (const item of list) {
       if (!item || typeof item.id !== 'string' || typeof item.text !== 'string') continue;
@@ -1346,6 +1452,28 @@
       incoming.push(message);
     }
     if (ChatStore.mergeHistory(key, incoming) === 0) return;
+    redrawAfterHistory(key);
+  }
+
+  // Every chat's history at once: sorted into chats by "to" / "group" (my own
+  // one-to-one messages go under "to", theirs under "from"), then merged per chat.
+  function mergeAllChats(list) {
+    const perChat = new Map(); // key -> items, oldest first (Java: LinkedHashMap)
+    for (const item of list) {
+      if (!item || typeof item.from !== 'string') continue;
+      let key;
+      if (typeof item.group === 'string' && item.group !== '') key = ChatStore.groupKey(item.group);
+      else if (item.from === me && typeof item.to === 'string') key = item.to;
+      else if (item.to === me) key = item.from;
+      else continue; // not one of my chats
+      if (!perChat.has(key)) perChat.set(key, []);
+      perChat.get(key).push(item);
+    }
+    for (const [key, items] of perChat) mergeChat(key, items);
+  }
+
+  // Draws whatever shows this chat after its history changed.
+  function redrawAfterHistory(key) {
     if (openChat === key && !screens.chat.hidden) {
       // Keep the reader where they were: same distance from the bottom.
       const fromBottom = messageList.scrollHeight - messageList.scrollTop;
@@ -1598,7 +1726,8 @@
       if (message.status === 'failed') {
         meta.append(make('span', null, 'Not sent. Tap to retry'));
         if (message.reason) bubble.title = message.reason;
-      } else if (message.deliveredTo !== undefined) {
+      } else if (message.deliveredTo !== undefined && message.deliveredTo < message.memberCount) {
+        // A group message some members' phones have not confirmed yet; ✓✓ once all have.
         meta.classList.add('group-meta');
         meta.append(make('span', 'delivered-pill', 'Delivered to ' + message.deliveredTo + ' of ' + message.memberCount));
       } else {
@@ -2037,6 +2166,11 @@
     const now = Date.now();
     if (typeof ack.text === 'string' && ack.text.startsWith('hello ')) {
       measureServer(); // the hello's own answer is slow (the server checks the password), so time a plain request
+      readPresence();
+      // Every chat and group from the server, so a fresh phone shows them too. Asked
+      // after the replay window: what was missed while offline arrives first as
+      // normal messages (unread counts, "New since"); the history only fills gaps.
+      setTimeout(requestAllHistory, REPLAY_WINDOW_MS);
       // The server now replays what waited for me. "New since" counts from the
       // drop, or after a reload from when this phone was last online.
       startCatchUp(downSince || seenAt);
@@ -2141,7 +2275,9 @@
   function handleError(error) {
     const message = error.id ? ChatStore.findMessage(error.id) : null;
     if (message !== null && message.mine && message.status !== 'delivered') {
-      refreshBubble(ChatStore.updateStatus(error.id, 'failed', error.text));
+      // Nobody has that name: suggest a close one ("Did you mean omar?").
+      const suggest = error.text === 'Recipient does not exist' && message.to ? closestName(message.to) : null;
+      refreshBubble(ChatStore.updateStatus(error.id, 'failed', error.text, { suggest: suggest }));
       return;
     }
     showToast(error.text || 'Server error');
@@ -2162,6 +2298,7 @@
   if (DEMO) {
     startDemo();
   } else {
+    startPresence(); // the log in card shows who is here, so this starts before logging in
     const session = loadSession();
     const known = session && typeof session.username === 'string' && checkName(session.username) === null;
     const saved = known ? loadPassword(session.username) : null;
