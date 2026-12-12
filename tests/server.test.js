@@ -267,3 +267,81 @@ test('storage: all-chats history keeps only the newest 200', () => {
   assert.strictEqual(list[list.length - 1].id, 'many-204');
   for (let i = 1; i < list.length; i++) assert.ok(list[i].seq > list[i - 1].seq);
 });
+
+// ---------- B4: delivery receipts ----------
+
+test('receipt: a one-to-one sender hears "delivered" when the recipient acks, once', async () => {
+  for (const name of ['gina', 'hank', 'ivy']) storage.register(name, 'secret123');
+  const gina = await wsLogin('gina');
+  const hank = await wsLogin('hank', 'pipe');
+  const sent = sendMessage('gina', 'hank', 'are you there');
+  wsSend(gina, sent);
+  await waitFor(hank, (m) => m.type === 'deliver' && m.id === sent.id);
+  // The server's own ack, then the receipt.
+  await waitFor(gina, (m) => m.type === 'ack' && m.id === sent.id && gina.received.filter((x) => x.id === sent.id).length >= 2);
+  const acks = gina.received.filter((m) => m.id === sent.id);
+  assert.strictEqual(acks[0].text, 'delivered');
+  assert.deepStrictEqual([acks[1].type, acks[1].from, acks[1].to, acks[1].text], ['ack', 'server', 'gina', 'delivered']);
+
+  // A repeated ack changes nothing: no second receipt.
+  wsSend(hank, { type: 'ack', id: sent.id, from: 'hank', timestamp: Date.now() });
+  await sleep(150);
+  assert.strictEqual(gina.received.filter((m) => m.id === sent.id).length, 2);
+});
+
+test('receipt: an offline recipient\'s ack arrives later; groups count "N of M"', async () => {
+  const gina = await wsLogin('gina');
+  const hank = await wsLogin('hank');
+  const create = { type: 'create-group', id: newId('gina'), from: 'gina', group: 'Receipts', text: 'hank, ivy', timestamp: Date.now() };
+  wsSend(gina, create);
+  await waitFor(gina, (m) => m.id === create.id && m.text === 'queued'); // ivy is offline
+  await waitFor(gina, (m) => m.id === create.id && m.text === 'delivered 1 of 2');
+
+  const sent = sendMessage('gina', null, 'team message', { group: 'Receipts' });
+  delete sent.to;
+  wsSend(gina, sent);
+  await waitFor(hank, (m) => m.id === sent.id);
+  await waitFor(gina, (m) => m.id === sent.id && m.text === 'delivered 1 of 2');
+
+  // ivy comes online: the server replays both, ivy's phone acks, gina hears "2 of 2".
+  await wsLogin('ivy');
+  await waitFor(gina, (m) => m.id === create.id && m.text === 'delivered 2 of 2');
+  await waitFor(gina, (m) => m.id === sent.id && m.text === 'delivered 2 of 2');
+});
+
+test('receipt: polling recipients confirm with "after", polling senders get receipts between polls', async () => {
+  for (const name of ['jack', 'kim', 'lena']) storage.register(name, 'secret123');
+  const jackToken = await pollLogin('jack');
+  const kimToken = await pollLogin('kim');
+  const lena = await wsLogin('lena');
+
+  // lena -> kim while kim is polling: kim's next poll with after=<id> confirms it.
+  const toKim = sendMessage('lena', 'kim', 'hi kim');
+  wsSend(lena, toKim);
+  await waitFor(lena, (m) => m.id === toKim.id && m.text === 'queued');
+  const got = await poll('kim', kimToken);
+  assert.deepStrictEqual(got.map((m) => m.id), [toKim.id]);
+  assert.strictEqual(lena.received.filter((m) => m.id === toKim.id).length, 1); // not confirmed yet
+  const heldKim = poll('kim', kimToken, toKim.id);
+  await waitFor(lena, (m) => m.id === toKim.id && m.text === 'delivered' && m.from === 'server'
+    && lena.received.filter((x) => x.id === toKim.id).length === 2);
+
+  // jack (polling, between polls) sends to kim; the receipt waits for jack's next poll.
+  const toJack = sendMessage('lena', 'jack', 'lower seq, not confirmed yet');
+  wsSend(lena, toJack);
+  await waitFor(lena, (m) => m.id === toJack.id);
+  assert.deepStrictEqual((await poll('jack', jackToken)).map((m) => m.id), [toJack.id]); // jack is online now
+  const fromJack = sendMessage('jack', 'kim', 'hi from jack');
+  assert.strictEqual((await post(fromJack, jackToken)).text, 'delivered'); // kim's held poll took it
+  await heldKim;
+  const kimConfirms = poll('kim', kimToken, fromJack.id); // held afterwards; ended below
+  await sleep(100);
+  const jackList = await poll('jack', jackToken); // no "after": toJack is not confirmed
+  assert.deepStrictEqual(jackList.map((m) => [m.type, m.id]), [['ack', fromJack.id], ['deliver', toJack.id]]);
+  assert.deepStrictEqual([jackList[0].from, jackList[0].text], ['server', 'delivered']);
+
+  // A poll whose "after" is a receipt id (jack's own message) must not skip the delivery before it.
+  assert.deepStrictEqual(core.fetchForPoll('jack', fromJack.id).map((m) => m.id), [toJack.id]);
+  wsSend(lena, sendMessage('lena', 'kim', 'end kim hold'));
+  await kimConfirms;
+});

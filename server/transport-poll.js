@@ -29,12 +29,14 @@ const SWEEP_MS = 10000;          // how often we look for offline users
 const MAX_BODY_BYTES = 64 * 1024; // refuse POST bodies bigger than 64 KB
 
 // token -> the polling state of ONE device (one login):
-// { token, username, waiting, timer, lastSeen, send, address, since }
+// { token, username, waiting, timer, lastSeen, send, address, since, extra }
 //   waiting  = the held response object (res), or null if no request is waiting
 //   timer    = the 25-second timeout of the waiting request
 //   lastSeen = time (ms) of the device's last poll activity
 //   send     = the send function we register in core.js for this device
 //   address  = the device's IP address, and since = its first poll (for the phone list)
+//   extra    = receipts that came while no request was held; the next poll gets them
+//              (messages need no such list: they wait in storage until confirmed)
 // Keyed by token, not username: a user polling from two phones has two
 // entries, so the two phones never end each other's held request.
 const pollDevices = new Map();
@@ -60,7 +62,7 @@ function getPollDevice(token, username) {
   if (state === undefined) {
     state = {
       token: token, username: username, waiting: null, timer: null, lastSeen: Date.now(), send: null,
-      address: '', since: Date.now(),
+      address: '', since: Date.now(), extra: [],
     };
     // The core calls this to push a message to this device.
     state.send = (message) => pushToPoller(state, message);
@@ -71,9 +73,15 @@ function getPollDevice(token, username) {
 
 // If a request is being held, answer it with this message and return true.
 // If not (the phone is between two polls), return false: the message is
-// already in storage, and the phone's next poll will fetch it.
+// already in storage, and the phone's next poll will fetch it. A receipt
+// (an "ack" about one of the user's own messages) is not in storage, so it
+// waits in state.extra for the next poll instead.
 function pushToPoller(state, message) {
   if (state.waiting === null) {
+    if (message.type === 'ack') {
+      state.extra.push(message);
+      return true;
+    }
     return false;
   }
   answerPoll(state, [message]);
@@ -151,8 +159,12 @@ function handlePoll(req, res, url) {
     answerPoll(state, []);
   }
 
+  // Confirm what the phone got (this may queue receipts), then collect what is new:
+  // receipts first, so the phone's "after" ends on a real message.
+  const unconfirmed = core.fetchForPoll(username, url.searchParams.get('after'));
+  const missed = state.extra.concat(unconfirmed);
+  state.extra = [];
   state.waiting = res;
-  const missed = core.fetchForPoll(username, url.searchParams.get('after'));
   if (missed.length > 0) {
     answerPoll(state, missed); // messages are already waiting: answer immediately
     return;

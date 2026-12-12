@@ -10,7 +10,7 @@
 // Function<Message, Boolean> the transport hands us.
 //
 // The core never stores messages itself. It only calls the storage functions
-// (saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers, createGroup,
+// (saveMessage, fetchAfter, acknowledge, userExists, getGroupMembers, createGroup,
 // register, login, getHistory) from M2's database layer, so everything survives a restart.
 // Delivery rules (see docs/protocol.md):
 // - every message is saved BEFORE it is delivered, so nothing is lost;
@@ -217,16 +217,37 @@ function deliverTo(username, message) {
   return delivered;
 }
 
+// ---------- Delivery receipts ----------
+
+// The recipient's phone confirmed message "id". Marks it delivered and, if that
+// changed anything, tells the original sender on every device that is online:
+//   { type: "ack", id, from: "server", to: <sender>, text: "delivered" }        one-to-one
+//   { ..., text: "delivered 2 of 3" }   a group: 2 of the 3 other members have it now
+// A repeated ack (already marked) sends nothing.
+function acknowledge(username, id) {
+  const result = storage.acknowledge(username, id);
+  if (result === null) {
+    return;
+  }
+  const text = result.group === undefined
+    ? 'delivered'
+    : 'delivered ' + result.acked + ' of ' + result.total;
+  deliverTo(result.sender, makeAck(id, result.sender, text));
+}
+
 // Used by HTTP polling. The phone says "the last message I got was lastId".
-// So lastId and every older message are now delivered; mark them, then
-// return the messages the phone still has not got.
+// So lastId and every older message are now delivered; mark them (which sends
+// the receipts), then return every message the phone still has not confirmed.
+// lastId may also be the id of a receipt (one of the user's own messages), which
+// is not in the list: then nothing is marked, and the list comes again, so the
+// phone's next "after" names a real delivery. The phone ignores ids it already has.
 function fetchForPoll(username, lastId) {
   const notDelivered = storage.fetchAfter(username, null);
   const index = notDelivered.findIndex((message) => message.id === lastId); // -1 if not there
   for (let i = 0; i <= index; i++) {
-    storage.markDelivered(username, notDelivered[i].id);
+    acknowledge(username, notDelivered[i].id);
   }
-  return storage.fetchAfter(username, lastId);
+  return notDelivered.slice(index + 1);
 }
 
 // ---------- Main entry point ----------
@@ -234,10 +255,11 @@ function fetchForPoll(username, lastId) {
 // Handles one message from a client (already decoded).
 // "reply" is the function used to answer the sender (with an ack or error).
 function handleIncoming(message, reply) {
-  // A phone confirms it received a message: { type: "ack", id, from }. No reply.
+  // A phone confirms it received a message: { type: "ack", id, from }. No reply
+  // to that phone; the message's sender gets a receipt (see acknowledge).
   if (message.type === 'ack') {
     if (isNonEmptyString(message.id) && isNonEmptyString(message.from)) {
-      storage.markDelivered(message.from, message.id);
+      acknowledge(message.from, message.id);
     }
     return;
   }

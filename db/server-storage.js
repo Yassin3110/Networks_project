@@ -122,6 +122,34 @@ function markDelivered(username, messageId) {
     return storage.markAcked(row.seq, userId);
 }
 
+// The recipient's phone confirmed a message: marks that delivery acked and says
+// who should hear about it. Returns null if the message is unknown, is not addressed
+// to this user, or was ALREADY acked (a repeated ack must not send a second receipt).
+// Otherwise { sender, to } for a one-to-one message, or { sender, group, acked, total }
+// for a group: acked = members whose copy is acked, total = members except the sender.
+function acknowledge(username, messageId) {
+    const db = getDb();
+    const userId = userIdOf(db, username);
+    if (userId === null || typeof messageId !== 'string') return null;
+    const row = db
+        .prepare(
+            `SELECT m.seq, su.username AS sender, g.name AS groupName, d.status
+             FROM messages m
+                      JOIN deliveries d ON d.seq = m.seq AND d.recipient_id = ?
+                      JOIN users su ON su.user_id = m.sender_id
+                      LEFT JOIN chat_groups g ON g.group_id = m.group_id
+             WHERE m.msg_id = ?`
+        )
+        .get(userId, messageId);
+    if (!row || row.status === 'acked') return null;   // read BEFORE marking: markAcked is true twice
+    storage.markAcked(row.seq, userId);
+    if (row.groupName === null) return { sender: row.sender, to: username };
+    const counts = db
+        .prepare("SELECT COUNT(*) AS total, SUM(status = 'acked') AS acked FROM deliveries WHERE seq = ?")
+        .get(row.seq);
+    return { sender: row.sender, group: row.groupName, acked: counts.acked, total: counts.total };
+}
+
 function userExists(username) {
     return userIdOf(getDb(), username) !== null;
 }
@@ -206,6 +234,6 @@ const register = (username, password) => accounts.register(username, password);
 const login = (username, password) => accounts.login(username, password);
 
 module.exports = {
-    saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers, createGroup,
+    saveMessage, fetchAfter, markDelivered, acknowledge, userExists, getGroupMembers, createGroup,
     getHistory, register, login,
 };
