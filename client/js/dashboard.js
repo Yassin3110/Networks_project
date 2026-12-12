@@ -5,9 +5,11 @@
 // Where the stats come from:
 //   /dashboard.html?demo=1   example figures from demo.js (the design's evening): the whole board
 //   /dashboard.html          GET /stats every second (server/server.js). Today it sends five
-//                            numbers, drawn by renderLive():
-//                              { onlineUsers, wsClients, heldPolls, totalMessages, messagesPerSecond }
-//                            The rest of the page waits for FEATURES.serverStats.
+//                            numbers and the phone list, drawn by renderLive():
+//                              { onlineUsers, wsClients, heldPolls, totalMessages, messagesPerSecond,
+//                                phones: [{ user, transport: "ws"|"poll", format, address, since }] }
+//                            plus a messages-per-second chart of the last minute, made from
+//                            this page's own readings. The rest waits for FEATURES.serverStats.
 //
 // The full stats object the rest of the board needs (all times are Date.now()
 // milliseconds), like a Java record. render() draws it:
@@ -28,6 +30,8 @@
 
 (function () {
   const POLL_MS = 1000;
+  const LIVE_SECONDS = 60;     // the live chart shows the last minute
+  const TRANSPORT_NAMES = { ws: 'WebSocket', poll: 'Long polling' };
   // The server pings every 5 s and closes a phone that missed one ping
   // (server/transport-ws.js), so no answer for over 10 s means it is about to go.
   const HEARTBEAT_LATE_MS = 10000;
@@ -72,7 +76,11 @@
     for (const element of document.querySelectorAll('[data-feature]')) {
       element.toggleAttribute('hidden', !FEATURES[element.dataset.feature]);
     }
-    $('no-stats').hidden = FEATURES.serverStats === true;
+    // The live view's own parts: only without demo data and while the flag is off.
+    const live = !DEMO && !FEATURES.serverStats;
+    $('live-row').hidden = !live;
+    $('demo-line').hidden = !live;
+    $('live-nav').hidden = !live;
   }
 
   // ---------- Theme button ----------
@@ -177,8 +185,9 @@
     const totals = minutes.map((m) => m[0] + m[1]);
     const peak = Math.max(0, ...totals);
     const max = chartMax(peak);
-    document.querySelector('.y-top').textContent = String(max);
-    document.querySelector('.y-mid').textContent = String(max / 2);
+    const chart = $('bars').closest('.chart');
+    chart.querySelector('.y-top').textContent = String(max);
+    chart.querySelector('.y-mid').textContent = String(max / 2);
 
     const bars = $('bars');
     bars.replaceChildren();
@@ -302,11 +311,90 @@
       figure(live.heldPolls, live.heldPolls === 1 ? 'long poll held open' : 'long polls held open'),
       figure(live.messagesPerSecond, live.messagesPerSecond === 1 ? 'message a second' : 'messages a second'),
       figure(live.totalMessages, 'messages since the server started'));
+    addReading(typeof live.messagesPerSecond === 'number' ? live.messagesPerSecond : null);
+    renderLiveChart();
+    renderLivePhones(live.phones);
+  }
+
+  // ---------- Live: messages per second, last minute ----------
+
+  // One reading per second, oldest first; null when the server did not answer.
+  // (Java: a fixed-size queue of Integer.)
+  const readings = [];
+
+  function addReading(value) {
+    readings.push(value);
+    if (readings.length > LIVE_SECONDS) readings.shift();
+  }
+
+  // One bar per second, the newest on the right. Empty seconds are gaps.
+  function renderLiveChart() {
+    const peak = Math.max(0, ...readings.filter((value) => value !== null));
+    const max = chartMax(peak);
+    const chart = $('live-bars').closest('.chart');
+    chart.querySelector('.y-top').textContent = String(max);
+    chart.querySelector('.y-mid').textContent = String(max / 2);
+    const bars = $('live-bars');
+    bars.replaceChildren();
+    // Pad on the left so the chart always spans a whole minute.
+    const padded = new Array(LIVE_SECONDS - readings.length).fill(null).concat(readings);
+    padded.forEach((value, index) => {
+      const bar = make('div', value === null ? 'bar empty' : 'bar');
+      const stack = make('div', 'stack');
+      stack.style.height = (value === null ? 0 : value / max * 100).toFixed(3) + '%';
+      bar.append(stack);
+      const ago = LIVE_SECONDS - 1 - index;
+      bar.title = value === null ? ago + ' s ago, no reading' : ago + ' s ago, ' + plural(value, 'message', 'messages');
+      bars.append(bar);
+    });
+    const latest = readings.length > 0 ? readings[readings.length - 1] : null;
+    bars.setAttribute('aria-label', 'Messages per second, last minute. Busiest second: ' + peak
+      + (latest !== null ? '. Now: ' + latest + '.' : '.'));
+  }
+
+  // ---------- Live: connected phones ----------
+
+  // One row per logged-in connection; a user on two phones has two rows.
+  function renderLivePhones(phones) {
+    const rows = $('live-phone-rows');
+    rows.replaceChildren();
+    const list = (Array.isArray(phones) ? phones : []).slice().sort((a, b) => a.since - b.since);
+    if (list.length === 0) {
+      const row = make('tr', 'empty-row');
+      row.setAttribute('role', 'row');
+      const cell = make('td', null, 'No phones logged in right now.');
+      cell.setAttribute('role', 'cell');
+      cell.colSpan = 5;
+      row.append(cell);
+      rows.append(row);
+      return;
+    }
+    for (const phone of list) {
+      const row = make('tr');
+      row.setAttribute('role', 'row');
+      const user = make('th', null, phone.user);
+      user.scope = 'row';
+      user.setAttribute('role', 'rowheader');
+      const format = make('td');
+      const name = FORMAT_NAMES[phone.format] || String(phone.format);
+      format.append(make('span', 'format-pill ' + (phone.format === 'pipe' ? 'pipe' : 'json'), name));
+      row.append(user,
+        make('td', 'tabular', phone.address || ''),
+        make('td', null, TRANSPORT_NAMES[phone.transport] || String(phone.transport)),
+        format,
+        make('td', 'num', Util.time(phone.since)));
+      for (const cell of row.querySelectorAll('td')) cell.setAttribute('role', 'cell');
+      rows.append(row);
+    }
   }
 
   // The server stopped answering: the last numbers stay, the line says so.
   function renderUnreachable() {
     $('listening').textContent = "Can't reach " + location.host + '. Trying again every second.';
+    if (!DEMO && !FEATURES.serverStats) {
+      addReading(null);
+      renderLiveChart();
+    }
   }
 
   // ---------- Everything ----------

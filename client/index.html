@@ -24,6 +24,13 @@
   <!-- theme.js fills in the colour from the --bg token -->
   <meta name="theme-color" content="">
   <title>lamma</title>
+  <!-- Icons (rendered from the lamma logo) and "Add to Home Screen" -->
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="lamma">
   <!-- First, and not deferred: sets light/dark before anything is drawn (no flash) -->
   <script src="/js/theme.js"></script>
   <!-- Fonts are self-hosted in /fonts; phones on the LAN may have no internet -->
@@ -70,8 +77,8 @@
 
     <form id="login-form" class="card login-card" autocomplete="off" novalidate>
       <div class="track" data-feature="accounts">
-        <button type="button" id="tab-login" class="thumb" aria-pressed="true">Log in</button>
-        <button type="button" id="tab-create" class="off" aria-pressed="false">Create account</button>
+        <button type="button" id="tab-login" class="thumb press" aria-pressed="true">Log in</button>
+        <button type="button" id="tab-create" class="off press" aria-pressed="false">Create account</button>
       </div>
 
       <label for="login-name" class="field-label">Username</label>
@@ -86,21 +93,26 @@
         <p id="password-error" class="form-error field-error" hidden></p>
       </div>
 
+      <!-- Two rows on one grid, so both pickers start at the same left edge -->
+      <div class="format-box"><div class="format-grid">
       <div class="format-row">
         <span class="format-label">Message format</span>
-        <div class="track small" role="radiogroup" aria-label="Message format" id="login-format">
-          <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
-          <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+        <div class="format-pick">
+          <div class="track small" role="radiogroup" aria-label="Message format" id="login-format">
+            <button type="button" role="radio" aria-checked="true" class="thumb press" data-format="json"><span class="dot json"></span>JSON</button>
+            <button type="button" role="radio" aria-checked="false" class="off press" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+          </div>
+          <span class="format-hint">Change it any time</span>
         </div>
-        <span class="format-hint">Change it any time</span>
       </div>
       <div class="format-row">
         <span class="format-label">Connection</span>
         <div class="track small" role="radiogroup" aria-label="Connection" id="login-transport">
-          <button type="button" role="radio" aria-checked="true" class="thumb" data-transport="ws">WebSocket</button>
-          <button type="button" role="radio" aria-checked="false" class="off" data-transport="poll">Long polling</button>
+          <button type="button" role="radio" aria-checked="true" class="thumb press" data-transport="ws">WebSocket</button>
+          <button type="button" role="radio" aria-checked="false" class="off press" data-transport="poll">Long polling</button>
         </div>
       </div>
+      </div></div>
       <p class="pipe-note" id="login-pipe-note" hidden>Long polling sends JSON only, so Pipe is off.</p>
 
       <p id="login-error" class="form-error" hidden></p>
@@ -162,9 +174,9 @@
       </div>
 
       <div class="chips" role="tablist" aria-label="Filter chats" data-feature="groups">
-        <button type="button" role="tab" class="chip thumb" data-filter="all" aria-selected="true">All</button>
-        <button type="button" role="tab" class="chip chip-off" data-filter="people" aria-selected="false">People</button>
-        <button type="button" role="tab" class="chip chip-off" data-filter="groups" aria-selected="false">Groups</button>
+        <button type="button" role="tab" class="chip thumb press" data-filter="all" aria-selected="true">All</button>
+        <button type="button" role="tab" class="chip chip-off press" data-filter="people" aria-selected="false">People</button>
+        <button type="button" role="tab" class="chip chip-off press" data-filter="groups" aria-selected="false">Groups</button>
       </div>
 
       <h2 class="section-title recent-title">Recent</h2>
@@ -186,28 +198,28 @@
 
     <!-- Tab bar: one glass container -->
     <nav aria-label="Main" class="glass tabbar">
-      <a href="#" class="tab" aria-current="page" id="tab-chats">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-4 3v-3a2 2 0 0 1-2-2z"></path></svg>Chats</a>
-      <a href="#" class="tab press" id="tab-people">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M16 14c2.8 0 5 2.2 5 5"></path></svg>People</a>
-      <a href="#" class="tab press" id="tab-me">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"></path></svg>Me</a>
+      <button type="button" class="tab press" aria-current="page" id="tab-chats">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-4 3v-3a2 2 0 0 1-2-2z"></path></svg>Chats</button>
+      <button type="button" class="tab press" id="tab-people">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M16 14c2.8 0 5 2.2 5 5"></path></svg>People</button>
+      <button type="button" class="tab press" id="tab-me">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"></path></svg>Me</button>
     </nav>
 
     <!-- New chat sheet (design/boards/NewGroup.dc.html) -->
     <div id="new-chat-sheet" class="scrim" hidden>
       <div class="sheet-gap fixed" data-close></div>
-      <form id="new-chat-form" class="sheet sheet-panel tall" autocomplete="off" novalidate>
+      <form id="new-chat-form" class="sheet sheet-panel tall" autocomplete="off" novalidate role="dialog" aria-modal="true" aria-labelledby="new-chat-title">
         <div class="grabber"></div>
         <div class="sheet-head">
-          <h1 class="title sheet-title">New chat</h1>
+          <h1 id="new-chat-title" class="title sheet-title">New chat</h1>
           <button type="button" class="glass press btn-close" aria-label="Close" data-close>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
           </button>
         </div>
         <div class="track sheet-track" data-feature="groups">
-          <button type="button" id="mode-person" class="thumb" aria-pressed="true">Message someone</button>
-          <button type="button" id="mode-group" class="off" aria-pressed="false">New group</button>
+          <button type="button" id="mode-person" class="thumb press" aria-pressed="true">Message someone</button>
+          <button type="button" id="mode-group" class="off press" aria-pressed="false">New group</button>
         </div>
 
         <div id="person-pane" class="sheet-pane">
@@ -244,29 +256,31 @@
     <!-- Me sheet: who I am, message format, log out -->
     <div id="me-sheet" class="scrim" hidden>
       <div class="sheet-gap" data-close></div>
-      <div class="sheet sheet-panel">
+      <div class="sheet sheet-panel" role="dialog" aria-modal="true" aria-labelledby="me-title">
         <div class="grabber"></div>
         <div class="sheet-head">
-          <h1 class="title sheet-title">Me</h1>
+          <h1 id="me-title" class="title sheet-title">Me</h1>
           <button type="button" class="glass press btn-close" aria-label="Close" data-close>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
           </button>
         </div>
         <p class="me-line">Signed in as <strong id="me-name"></strong></p>
+        <div class="format-box"><div class="format-grid">
         <div class="format-row">
           <span class="format-label">Message format</span>
           <div class="track small" role="radiogroup" aria-label="Message format" id="me-format">
-            <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
-            <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+            <button type="button" role="radio" aria-checked="true" class="thumb press" data-format="json"><span class="dot json"></span>JSON</button>
+            <button type="button" role="radio" aria-checked="false" class="off press" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
           </div>
         </div>
         <div class="format-row">
           <span class="format-label">Connection</span>
           <div class="track small" role="radiogroup" aria-label="Connection" id="me-transport">
-            <button type="button" role="radio" aria-checked="true" class="thumb" data-transport="ws">WebSocket</button>
-            <button type="button" role="radio" aria-checked="false" class="off" data-transport="poll">Long polling</button>
+            <button type="button" role="radio" aria-checked="true" class="thumb press" data-transport="ws">WebSocket</button>
+            <button type="button" role="radio" aria-checked="false" class="off press" data-transport="poll">Long polling</button>
           </div>
         </div>
+        </div></div>
         <p class="pipe-note" id="me-pipe-note" hidden>Long polling sends JSON only, so Pipe is off.</p>
         <button type="button" id="logout-button" class="chip-off press btn-main btn-quiet">Log out</button>
       </div>
@@ -300,7 +314,7 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
       </button>
       <label for="composer-text" class="sr-only">Message</label>
-      <textarea id="composer-text" rows="1" maxlength="2000" enterkeyhint="send"></textarea>
+      <textarea id="composer-text" rows="1" maxlength="2000"></textarea>
       <button type="submit" id="send-button" class="tinted press btn-square" aria-label="Send">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"></path></svg>
       </button>
@@ -309,7 +323,7 @@
     <!-- Message trip sheet (design/boards/MessageInfo.dc.html) -->
     <div id="trip-sheet" class="scrim trip" hidden>
       <div id="trip-bubble" class="trip-top" data-close></div>
-      <div class="sheet sheet-panel tall" role="dialog" aria-labelledby="trip-title">
+      <div class="sheet sheet-panel tall" role="dialog" aria-modal="true" aria-labelledby="trip-title">
         <div class="grabber"></div>
         <div class="sheet-head">
           <h1 id="trip-title" class="title sheet-title">Message trip</h1>
@@ -322,8 +336,8 @@
         <div class="section-head wire-head">
           <h2 class="section-title">What went over Wi-Fi</h2>
           <div class="track small" role="radiogroup" aria-label="Show as" id="wire-format">
-            <button type="button" role="radio" aria-checked="true" class="thumb" data-format="json"><span class="dot json"></span>JSON</button>
-            <button type="button" role="radio" aria-checked="false" class="off" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
+            <button type="button" role="radio" aria-checked="true" class="thumb press" data-format="json"><span class="dot json"></span>JSON</button>
+            <button type="button" role="radio" aria-checked="false" class="off press" data-format="pipe"><span class="dot pipe"></span>Pipe</button>
           </div>
         </div>
         <pre id="wire-frame" class="wire"></pre>

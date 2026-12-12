@@ -36,6 +36,15 @@ text frame. Two formats carry the same messages:
 Server ack statuses: `delivered` (recipient online), `queued` (recipient
 offline, stored for later), `duplicate` (this id was already received).
 
+**Delivery receipts.** When a recipient's phone confirms a message (its `ack`
+on WebSocket, or `after=` on long polling), the server sends the original
+sender, on every device that is online, one more `ack` with the same id:
+`text` is `delivered` for a one-to-one message, or `delivered N of M` for a
+group (N members of the M others have confirmed it). A repeated confirmation
+sends nothing. The phone tells a receipt from the first ack because it comes
+second. A phone on long polling gets a receipt in its next poll answer, before
+any new messages.
+
 ## Protocol A: JSON
 {"type":"send","id":"a1","from":"yassin","to":"ali","timestamp":1765000000000,"text":"hi | there"}
 - Field names are written in every message, so order does not matter.
@@ -90,4 +99,8 @@ and decodes back to `\n`.
    skips any it has seen. This covers a replay of a message the phone got but
    whose ack was lost.
 6. **Resend until acked.** The phone resends a `send` (same id) if it gets
-   no server ack within 5 seconds, or after reconnecting.
+   no server ack within 5 seconds, or after reconnecting. This includes
+   `create-group`: a resent one is answered `duplicate`, not `Group already exists`.
+7. **Several devices.** A user may be logged in on several phones at once.
+   Each gets every message pushed to it; a message counts as delivered as soon
+   as one of them confirms it. Another device sees it through `history`.

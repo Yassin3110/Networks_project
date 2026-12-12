@@ -66,8 +66,7 @@
   let loginTransport = 'ws';  // the connection picked on the log in screen
   let connection = 'offline'; // last status from net.js: "connecting", "online", "offline"
   let everOnline = false;     // true after the first successful connect
-  let onlineAt = 0;           // when the socket opened (hello was sent right then)
-  let rttMs = null;           // last measured time to the server and back, in ms
+  let rttMs = null;           // last measured time to the server and back, in ms (see measureServer)
   let openChat = null;        // key of the conversation on screen, or null
   let filter = 'all';         // chat list chips: "all", "people" or "groups"
   let groupPicks = new Set(); // people ticked in "New group" (Java: HashSet<String>)
@@ -139,12 +138,20 @@
     toastTimer = setTimeout(() => { toast.hidden = true; }, TOAST_MS);
   }
 
+  // Raises one option of a segmented control (.thumb) and lowers the rest (.off).
+  // classList, not className, so other classes (.press) stay; the colours fade
+  // between the two (see "Segmented controls" in app.css).
+  function setThumb(button, on, offClass) {
+    button.classList.toggle('thumb', on);
+    button.classList.toggle(offClass || 'off', !on);
+  }
+
   // Selects one option of a segmented control (a .track of buttons with
   // data-format): the chosen one becomes the raised .thumb, the others .off.
   function selectFormat(track, value) {
     for (const button of track.querySelectorAll('button[data-format]')) {
       const on = button.dataset.format === value;
-      button.className = on ? 'thumb' : 'off';
+      setThumb(button, on);
       button.setAttribute('aria-checked', on ? 'true' : 'false');
     }
   }
@@ -154,7 +161,7 @@
   function selectTransport(prefix, value) {
     for (const button of $(prefix + '-transport').querySelectorAll('button')) {
       const on = button.dataset.transport === value;
-      button.className = on ? 'thumb' : 'off';
+      setThumb(button, on);
       button.setAttribute('aria-checked', on ? 'true' : 'false');
     }
     const pipe = $(prefix + '-format').querySelector('[data-format="pipe"]');
@@ -164,9 +171,9 @@
 
   // Same for a two-button track whose buttons use aria-pressed (tabs).
   function selectTab(onButton, offButton) {
-    onButton.className = 'thumb';
+    setThumb(onButton, true);
     onButton.setAttribute('aria-pressed', 'true');
-    offButton.className = 'off';
+    setThumb(offButton, false);
     offButton.setAttribute('aria-pressed', 'false');
   }
 
@@ -222,12 +229,22 @@
     }
   }
 
-  // ---------- Presence (who is online; demo data until the server sends it) ----------
+  // ---------- Presence (who is online) ----------
+  // Live: GET /stats lists every logged-in connection (phones: [{ user, since, ... }]).
+  // The app reads it every PRESENCE_MS while the page is visible. A user on two
+  // phones counts once, from their earliest login. A phone on long polling stays
+  // in the list for up to 30 s after it leaves (the server's offline sweep).
+  // Demo: the people in demo.js, online from their "since" time.
+  const PRESENCE_MS = 5000;
+  let presence = [];          // [{ name, since }] online now, oldest login first, not counting me
+  let presenceKey = '';       // the list as a string, to re-draw only when it changes
+  let presenceTimer = null;
 
   // People who were online at the given time, not counting me.
   function onlinePeople(time) {
-    if (!FEATURES.presence || !DEMO) return [];
-    return DEMO.people.filter((p) => p.name !== DEMO.me && p.since !== null && p.since <= time);
+    if (!FEATURES.presence) return [];
+    if (DEMO) return DEMO.people.filter((p) => p.name !== DEMO.me && p.since !== null && p.since <= time);
+    return presence.filter((p) => p.name !== me); // me may have logged in since the last read
   }
 
   function isOnline(name) {
@@ -235,17 +252,94 @@
   }
 
   // Everyone the app knows on this network (online or not), not counting me.
-  // Who "New group" offers. With presence (demo only for now): everyone on the
-  // network. Without it: the people I already chat with, plus anyone added by username.
+  // Who "New group" and "On this network" offer: whoever is online (in the order
+  // they joined), then the people I already chat with, then anyone added by username.
   function knownPeople() {
     if (FEATURES.presence && DEMO) return DEMO.people.filter((p) => p.name !== DEMO.me);
-    const names = ChatStore.listConversations()
-      .filter((c) => !c.group && c.key !== me)
-      .map((c) => c.key);
-    for (const name of addedPeople) {
+    const names = onlinePeople(Clock.now()).map((p) => p.name);
+    const chats = ChatStore.listConversations().filter((c) => !c.group && c.key !== me).map((c) => c.key);
+    for (const name of chats.concat(addedPeople)) {
       if (!names.includes(name)) names.push(name);
     }
     return names.map((name) => ({ name: name }));
+  }
+
+  // Turns the server's phone list into presence: one entry per user, leaving me out.
+  function readPhones(phones) {
+    const firstSeen = new Map(); // name -> earliest login (Java: HashMap<String, Long>)
+    for (const phone of Array.isArray(phones) ? phones : []) {
+      if (!phone || typeof phone.user !== 'string' || phone.user === me) continue;
+      const since = Number(phone.since) || 0;
+      if (!firstSeen.has(phone.user) || since < firstSeen.get(phone.user)) firstSeen.set(phone.user, since);
+    }
+    return Array.from(firstSeen, ([name, since]) => ({ name: name, since: since }))
+      .sort((a, b) => a.since - b.since || a.name.localeCompare(b.name));
+  }
+
+  // Reads who is online and re-draws what shows it, if anything changed.
+  async function readPresence() {
+    if (DEMO || !FEATURES.presence || document.visibilityState !== 'visible') return;
+    let stats;
+    try {
+      const response = await fetch('/stats', { cache: 'no-store' });
+      if (!response.ok) return;
+      stats = await response.json();
+    } catch (err) {
+      return; // server down: keep the last list; the connection states say the rest
+    }
+    const next = readPhones(stats.phones);
+    const key = next.map((p) => p.name).join(',');
+    presence = next;
+    if (key === presenceKey) return;
+    presenceKey = key;
+    renderPresence();
+  }
+
+  // Re-draws every place that shows who is online.
+  function renderPresence() {
+    if (!screens.login.hidden) renderLoginHere();
+    if (!screens.list.hidden) renderList();
+    if (!screens.chat.hidden && openChat !== null) renderChatHeader(ChatStore.ensureConversation(openChat));
+    if (!newChatSheet.hidden && !$('group-pane').hidden) renderPeoplePick();
+  }
+
+  function startPresence() {
+    if (DEMO || !FEATURES.presence) return;
+    clearInterval(presenceTimer);
+    readPresence();
+    presenceTimer = setInterval(readPresence, PRESENCE_MS);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') readPresence();
+  });
+
+  // "Did you mean omar?" for a name nobody has: the closest name this phone
+  // knows (online or chatted with), at most 2 letters different.
+  function closestName(name) {
+    let best = null;
+    let bestDistance = 3;
+    for (const person of knownPeople()) {
+      const distance = editDistance(name.toLowerCase(), person.name.toLowerCase());
+      if (person.name !== name && distance < bestDistance) {
+        best = person.name;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  // Levenshtein distance: how many letters to add, remove or change to turn a into b.
+  function editDistance(a, b) {
+    let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const current = [i];
+      for (let j = 1; j <= b.length; j++) {
+        current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      previous = current;
+    }
+    return previous[b.length];
   }
 
   // ---------- Theme switch ----------
@@ -323,7 +417,7 @@
   // "3 people are here": who was online when this phone opened the log in screen.
   function renderLoginHere() {
     const card = $('login-here');
-    const people = DEMO ? onlinePeople(DEMO.loginAt) : [];
+    const people = onlinePeople(DEMO ? DEMO.loginAt : Clock.now());
     card.hidden = people.length === 0;
     if (card.hidden) return;
     const avatars = $('login-here-avatars');
@@ -535,7 +629,6 @@
     netInfo = info || { attempt: 0, retryInMs: 0 };
     const now = Date.now();
     if (status === 'online') {
-      onlineAt = netInfo.since || now; // long polling: when the hello left
       everOnline = true;
     } else if (connection === 'online') {
       downSince = now;           // the connection just dropped
@@ -557,6 +650,29 @@
     }
     renderConnection();
   }
+
+  // ---------- Time to the server ----------
+  // "38 ms to the server": how long a small GET /stats takes there and back.
+  // Measured after every login, then every 30 s while online. Never from the
+  // hello: its answer waits for the server to check the password (seconds).
+  // A message's own ack (handleAck) also updates it.
+  const MEASURE_EVERY_MS = 30000;
+
+  async function measureServer() {
+    if (DEMO || me === null) return;
+    const started = performance.now();
+    try {
+      const response = await fetch('/stats', { cache: 'no-store' });
+      await response.json();
+      if (!response.ok) return;
+      rttMs = Math.round(performance.now() - started);
+      if (!screens.list.hidden) renderStatus();
+    } catch (err) { /* no answer: keep the last measurement */ }
+  }
+
+  setInterval(() => {
+    if (connection === 'online' && document.visibilityState === 'visible') measureServer();
+  }, MEASURE_EVERY_MS);
 
   // ---------- Offline, Reconnecting, Caught up ----------
 
@@ -798,7 +914,7 @@
 
   // One row of the Recent list: avatar, name, last message, time, unread count.
   function makeRow(conversation) {
-    const row = make('button', 'list-row');
+    const row = make('button', 'list-row press');
     row.type = 'button';
 
     const avatar = make('span', conversation.group ? 'avatar group' : 'avatar');
@@ -879,8 +995,8 @@
     const online = onlinePeople(Clock.now());
     $('online-count').textContent = online.length + ' online';
     for (const person of knownPeople()) {
-      const here = online.includes(person);
-      const button = make('button', here ? 'person' : 'person away');
+      const here = online.some((p) => p.name === person.name);
+      const button = make('button', here ? 'person press' : 'person press away');
       button.type = 'button';
       const avatar = make('span', here ? 'avatar lg' : 'avatar lg away');
       fillAvatar(avatar, person.name);
@@ -896,7 +1012,7 @@
       filter = chip.dataset.filter;
       for (const other of document.querySelectorAll('.chip')) {
         const on = other === chip;
-        other.className = 'chip ' + (on ? 'thumb' : 'chip-off');
+        setThumb(other, on, 'chip-off');
         other.setAttribute('aria-selected', on ? 'true' : 'false');
       }
       renderList();
@@ -907,7 +1023,10 @@
 
   // ---------- Tab bar ----------
 
-  $('tab-chats').addEventListener('click', (event) => event.preventDefault());
+  // Chats is the screen already open: tapping it goes back to the top of the list.
+  $('tab-chats').addEventListener('click', () => {
+    document.querySelector('#list-screen .list-scroll').scrollTop = 0;
+  });
   $('tab-people').addEventListener('click', (event) => {
     event.preventDefault();
     openNewChat('person');
@@ -916,6 +1035,7 @@
     event.preventDefault();
     meSheet.hidden = false;
     hideMessageBanner();
+    sheetOpened(meSheet);
   });
 
   // ---------- Sheets ----------
@@ -934,7 +1054,67 @@
     });
   }
 
+  // ---------- Keyboard and screen readers in sheets ----------
+  // A sheet is a modal dialog: focus moves into it when it opens, Tab stays
+  // inside it, and when it closes focus goes back to what opened it.
+  let focusBeforeSheet = null;
+
+  function sheetOpened(scrim, target) {
+    focusBeforeSheet = document.activeElement;
+    const first = target || scrim.querySelector('.btn-close');
+    // Opened by a tap: focus moves (screen readers follow it) without the
+    // keyboard ring. Opened from the keyboard, the ring shows as usual.
+    const byKeyboard = focusBeforeSheet !== null && focusBeforeSheet.matches(':focus-visible');
+    if (first) first.focus({ focusVisible: byKeyboard });
+  }
+
+  // Called by a MutationObserver whenever a sheet is hidden again.
+  // A message bubble is drawn again when the trip sheet closes, so it is found
+  // again by its message id.
+  function sheetClosed() {
+    if (sheetOpen()) return;
+    let target = focusBeforeSheet;
+    if (target && !document.contains(target) && target.closest('[data-id]')) {
+      const id = target.closest('[data-id]').dataset.id;
+      target = messageList.querySelector('[data-id="' + CSS.escape(id) + '"] .bubble');
+    }
+    if (target && document.contains(target) && !target.closest('[hidden]')) {
+      target.focus();
+    }
+    focusBeforeSheet = null;
+  }
+  const sheetWatcher = new MutationObserver(() => {
+    if (!sheetOpen()) sheetClosed();
+  });
+  for (const scrim of [newChatSheet, meSheet, tripSheet]) {
+    sheetWatcher.observe(scrim, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  // The controls Tab can reach inside an element, in order.
+  function focusables(root) {
+    return [...root.querySelectorAll('button, a[href], input, textarea, select')]
+      .filter((el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length > 0);
+  }
+
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab' && sheetOpen()) {
+      const open = [newChatSheet, meSheet, tripSheet].find((scrim) => !scrim.hidden);
+      const list = focusables(open.querySelector('.sheet'));
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!open.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+      return;
+    }
     if (event.key === 'Escape') closeSheets();
   });
 
@@ -955,7 +1135,7 @@
     setSheetMode(mode);
     newChatSheet.hidden = false;
     hideMessageBanner();
-    if (mode === 'person') newChatName.focus();
+    sheetOpened(newChatSheet, mode === 'person' ? newChatName : null); // New group: no keyboard over the people list
   }
 
   function setSheetMode(mode) {
@@ -995,9 +1175,9 @@
     list.replaceChildren();
     const online = onlinePeople(Clock.now());
     for (const person of knownPeople()) {
-      const here = online.includes(person);
+      const here = online.some((p) => p.name === person.name);
       const picked = groupPicks.has(person.name);
-      const row = make('button', 'pick-row');
+      const row = make('button', 'pick-row press');
       row.type = 'button';
       row.setAttribute('role', 'checkbox');
       row.setAttribute('aria-checked', picked ? 'true' : 'false');
@@ -1024,7 +1204,9 @@
     // The group size counts you as well.
     const count = groupPicks.size;
     $('picked-count').textContent = String(count);
-    $('add-person').hidden = FEATURES.presence;
+    // Live, people who are offline can still be added by username; the demo
+    // shows the board, where everyone on the network is in the list.
+    $('add-person').hidden = FEATURES.presence && !!DEMO;
     const button = $('create-group');
     if (creatingId !== null) {
       button.textContent = 'Creating group';
@@ -1223,6 +1405,14 @@
     historyRequests.set(id, key);
   }
 
+  // Asks for the newest messages of ALL my chats at once (no "to", no "group").
+  // Each item has "to" or "group", so handleHistory files it under its own chat.
+  const ALL_CHATS = '*';
+  function requestAllHistory() {
+    if (DEMO || me === null || connection !== 'online') return;
+    historyRequests.set(Net.history(null, null), ALL_CHATS);
+  }
+
   // The answer: one "history" message whose text is a JSON list, oldest first.
   // Messages already on this phone are skipped (same id); the rest go in by time.
   function handleHistory(answer) {
@@ -1236,6 +1426,15 @@
       return; // not a list: keep what we have
     }
     if (!Array.isArray(list)) return;
+    if (key === ALL_CHATS) {
+      mergeAllChats(list);
+      return;
+    }
+    mergeChat(key, list);
+  }
+
+  // One chat's history: the messages go in, then the screen is drawn again.
+  function mergeChat(key, list) {
     const incoming = [];
     for (const item of list) {
       if (!item || typeof item.id !== 'string' || typeof item.text !== 'string') continue;
@@ -1261,6 +1460,28 @@
       incoming.push(message);
     }
     if (ChatStore.mergeHistory(key, incoming) === 0) return;
+    redrawAfterHistory(key);
+  }
+
+  // Every chat's history at once: sorted into chats by "to" / "group" (my own
+  // one-to-one messages go under "to", theirs under "from"), then merged per chat.
+  function mergeAllChats(list) {
+    const perChat = new Map(); // key -> items, oldest first (Java: LinkedHashMap)
+    for (const item of list) {
+      if (!item || typeof item.from !== 'string') continue;
+      let key;
+      if (typeof item.group === 'string' && item.group !== '') key = ChatStore.groupKey(item.group);
+      else if (item.from === me && typeof item.to === 'string') key = item.to;
+      else if (item.to === me) key = item.from;
+      else continue; // not one of my chats
+      if (!perChat.has(key)) perChat.set(key, []);
+      perChat.get(key).push(item);
+    }
+    for (const [key, items] of perChat) mergeChat(key, items);
+  }
+
+  // Draws whatever shows this chat after its history changed.
+  function redrawAfterHistory(key) {
     if (openChat === key && !screens.chat.hidden) {
       // Keep the reader where they were: same distance from the bottom.
       const fromBottom = messageList.scrollHeight - messageList.scrollTop;
@@ -1395,7 +1616,7 @@
       if (reason === '') return false;
       const note = make('li', 'bubble-note', reason);
       if (message.suggest) {
-        const link = make('button', 'link-button', message.suggest);
+        const link = make('button', 'link-button press', message.suggest);
         link.type = 'button';
         link.addEventListener('click', () => openConversation(message.suggest, true));
         const ask = make('span', 'nowrap');
@@ -1513,7 +1734,8 @@
       if (message.status === 'failed') {
         meta.append(make('span', null, 'Not sent. Tap to retry'));
         if (message.reason) bubble.title = message.reason;
-      } else if (message.deliveredTo !== undefined) {
+      } else if (message.deliveredTo !== undefined && message.deliveredTo < message.memberCount) {
+        // A group message some members' phones have not confirmed yet; ✓✓ once all have.
         meta.classList.add('group-meta');
         meta.append(make('span', 'delivered-pill', 'Delivered to ' + message.deliveredTo + ' of ' + message.memberCount));
       } else {
@@ -1543,7 +1765,7 @@
     }
 
     const failed = message.status === 'failed';
-    const bubble = make('button', 'bubble mine' + (failed ? ' failed' : ''));
+    const bubble = make('button', 'bubble mine press' + (failed ? ' failed' : ''));
     bubble.type = 'button';
     fillBubble(bubble, message, false);
     bubble.addEventListener('click', () => {
@@ -1631,8 +1853,19 @@
   function openTrip(id) {
     const message = ChatStore.findMessage(id);
     if (message === null) return;
-    tripMessage = message;
     dismissTip();
+    renderTrip(message);
+    selectFormat($('wire-format'), message.format || format);
+    renderWire(message.format || format);
+    tripSheet.hidden = false;
+    hideMessageBanner();
+    sheetOpened(tripSheet);
+  }
+
+  // Fills the trip sheet for one message. Called again while it is open when a
+  // receipt arrives, so "phone confirmed" appears without closing it.
+  function renderTrip(message) {
+    tripMessage = message;
 
     // The message, ringed, above the dimmed chat.
     const top = $('trip-bubble');
@@ -1671,6 +1904,33 @@
         time: '+' + trip.confirmedMs + ' ms',
         note: 'Delivered ' + (trip.pushedMs + trip.confirmedMs) + ' ms after the server stored it. This is when you see ✓✓.',
       });
+    } else if (!trip) {
+      // What this phone heard: the server's ack said "delivered" (it pushed the
+      // message at once), and later the receipt (their phone confirmed it).
+      if (message.group) {
+        if (message.deliveredTo !== undefined) {
+          steps.push({
+            title: 'Delivered to ' + message.deliveredTo + ' of ' + message.memberCount,
+            time: Util.timeExact(message.confirmedAt),
+            note: message.deliveredTo >= message.memberCount
+              ? 'Every member\'s phone confirmed it. This is when you see ✓✓.'
+              : 'The others get it when their phones connect.',
+          });
+        }
+      } else {
+        // ✓✓ shows at the push when the server pushed it at once, otherwise at the receipt.
+        if (message.pushed && message.ackedAt) {
+          steps.push({ title: 'Pushed to ' + message.to + '\'s phone', time: Util.timeExact(message.ackedAt), note: 'Their phone was online, so the server sent it on at once. This is when you see ✓✓.' });
+        }
+        if (message.confirmedAt) {
+          steps.push({
+            title: message.to + '\'s phone confirmed',
+            time: Util.timeExact(message.confirmedAt),
+            note: 'Delivered ' + Math.max(0, message.confirmedAt - sentAt) + ' ms after you sent it.'
+              + (message.pushed ? '' : ' This is when you see ✓✓.'),
+          });
+        }
+      }
     }
     renderSteps(steps, footer);
 
@@ -1680,14 +1940,11 @@
     summary.replaceChildren();
     if (trip && trip.pushedMs !== undefined) {
       summary.append(make('strong', null, (trip.storedMs + trip.pushedMs + trip.confirmedMs) + ' ms'), ' end to end. ');
+    } else if (!trip && !message.group && message.confirmedAt && message.pushed) {
+      summary.append(make('strong', null, Math.max(0, message.confirmedAt - sentAt) + ' ms'), ' end to end. ');
     }
     summary.append(make('strong', null, Util.byteLength(encoded(message, sentFormat)) + ' bytes'),
       ' as ' + FORMAT_NAMES[sentFormat] + '.');
-
-    selectFormat($('wire-format'), sentFormat);
-    renderWire(sentFormat);
-    tripSheet.hidden = false;
-    hideMessageBanner();
   }
 
   // "amr-1765309327410-13" -> "amr-…-13": who sent it and the counter.
@@ -1872,7 +2129,7 @@
     } else if (message.type === 'deliver') {
       handleDeliver(message);
     } else if (pendingGroups.has(message.id)) {
-      handleGroupAnswer(message, info || { tries: 0 });
+      handleGroupAnswer(message);
     } else if (message.type === 'ack') {
       handleAck(message);
     } else if (message.type === 'error') {
@@ -1909,14 +2166,21 @@
     }
   }
 
-  // Server ack texts: "hello <name>" (answer to our hello), "delivered",
-  // "queued" (recipient offline, stored for later), "duplicate" (the server
-  // already had this id: our first ack was lost).
+  // Server ack texts: "hello <name>" (answer to our hello), "delivered" (pushed
+  // to the recipient's phone right away), "queued" (recipient offline, stored for
+  // later), "duplicate" (the server already had this id: our first ack was lost).
+  // Later, a receipt: the recipient's phone confirmed it. Same shape, from "server":
+  // "delivered" for one person (told apart from the ack because the ack came first),
+  // "delivered 2 of 3" for a group (2 of the 3 other members have it).
   function handleAck(ack) {
     const now = Date.now();
     if (typeof ack.text === 'string' && ack.text.startsWith('hello ')) {
-      // hello was sent the moment the socket opened, so this is one round trip.
-      if (onlineAt !== 0) rttMs = now - onlineAt;
+      measureServer(); // the hello's own answer is slow (the server checks the password), so time a plain request
+      readPresence();
+      // Every chat and group from the server, so a fresh phone shows them too. Asked
+      // after the replay window: what was missed while offline arrives first as
+      // normal messages (unread counts, "New since"); the history only fills gaps.
+      setTimeout(requestAllHistory, REPLAY_WINDOW_MS);
       // The server now replays what waited for me. "New since" counts from the
       // drop, or after a reload from when this phone was last online.
       startCatchUp(downSince || seenAt);
@@ -1938,14 +2202,29 @@
       return;
     }
     let status = message.status;
-    if (ack.text === 'delivered') {
+    const extra = {};
+    const groupReceipt = /^delivered (\d+) of (\d+)$/.exec(ack.text || '');
+    if (groupReceipt) {
+      // A group member's phone confirmed it: ✓✓ once every member has it.
+      extra.deliveredTo = Number(groupReceipt[1]);
+      extra.memberCount = Number(groupReceipt[2]);
+      extra.confirmedAt = now;
+      if (extra.deliveredTo >= extra.memberCount) status = 'delivered';
+      else if (status !== 'delivered') status = 'sent';
+    } else if (ack.text === 'delivered' && message.ackedAt && !message.group) {
+      // The receipt: their phone confirmed it (it may have waited while they were offline).
       status = 'delivered';
+      if (!message.confirmedAt) extra.confirmedAt = now;
+    } else if (ack.text === 'delivered') {
+      // The server's ack: it pushed the message to every recipient's phone just now.
+      // A group stays ✓ until the members' phones confirm ("Delivered to N of M").
+      extra.pushed = true;
+      status = message.group ? (status === 'delivered' ? status : 'sent') : 'delivered';
     } else if (ack.text === 'queued') {
       if (status !== 'delivered') status = 'sent';
     } else if (ack.text === 'duplicate') {
-      if (status === 'sending') status = 'sent';
+      if (status === 'sending' || status === 'failed') status = 'sent';
     }
-    const extra = {};
     if (ack.text === 'queued') extra.queued = true;     // recipient was offline: "Waiting for the recipient"
     if (ack.text === 'duplicate' && !message.duplicateAt) {
       extra.duplicateAt = now;                           // first ack lost, resent: "Sent twice, shown once"
@@ -1959,22 +2238,22 @@
       }
     }
     if (status !== message.status || Object.keys(extra).length > 0) {
-      refreshBubble(ChatStore.updateStatus(ack.id, status, message.reason, extra));
+      const updated = ChatStore.updateStatus(ack.id, status, status === 'failed' ? message.reason : null, extra);
+      refreshBubble(updated);
+      if (tripMessage !== null && tripMessage.id === ack.id && !tripSheet.hidden) renderTrip(updated);
     }
     if (!screens.list.hidden) renderList();
   }
 
   // The server's answer to our create-group: an ack ("delivered" or "queued":
-  // whether every member's phone got the news yet) or an error.
-  // "Group already exists" after a resend means our first copy made the group and
-  // only its ack was lost (the server checks the name before the duplicate id).
-  function handleGroupAnswer(answer, info) {
+  // whether every member's phone got the news yet; "duplicate": a resend, our
+  // first copy made the group and only its ack was lost) or an error.
+  function handleGroupAnswer(answer) {
     const request = pendingGroups.get(answer.id);
     pendingGroups.delete(answer.id);
     const waiting = creatingId === answer.id;
     if (waiting) creatingId = null;
-    const ours = answer.type === 'ack' || (answer.text === 'Group already exists' && info.tries > 1);
-    if (ours) {
+    if (answer.type === 'ack') {
       const key = ChatStore.groupKey(request.name);
       ChatStore.setGroupInfo(key, me, request.members);
       ChatStore.addIncoming({
@@ -2006,7 +2285,9 @@
   function handleError(error) {
     const message = error.id ? ChatStore.findMessage(error.id) : null;
     if (message !== null && message.mine && message.status !== 'delivered') {
-      refreshBubble(ChatStore.updateStatus(error.id, 'failed', error.text));
+      // Nobody has that name: suggest a close one ("Did you mean omar?").
+      const suggest = error.text === 'Recipient does not exist' && message.to ? closestName(message.to) : null;
+      refreshBubble(ChatStore.updateStatus(error.id, 'failed', error.text, { suggest: suggest }));
       return;
     }
     showToast(error.text || 'Server error');
@@ -2027,6 +2308,7 @@
   if (DEMO) {
     startDemo();
   } else {
+    startPresence(); // the log in card shows who is here, so this starts before logging in
     const session = loadSession();
     const known = session && typeof session.username === 'string' && checkName(session.username) === null;
     const saved = known ? loadPassword(session.username) : null;

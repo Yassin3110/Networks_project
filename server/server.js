@@ -114,7 +114,8 @@ function printAddresses() {
 
 // ---------- Live stats ----------
 
-// GET /stats: the current numbers as JSON.
+// GET /stats: the current numbers as JSON, plus one entry per logged-in
+// connection: phones = [{ user, transport: "ws"|"poll", format: "json"|"pipe", address, since }].
 function sendStats(res) {
   const body = {
     onlineUsers: core.countOnlineUsers(),
@@ -122,6 +123,7 @@ function sendStats(res) {
     heldPolls: transportPoll.countHeldPolls(),
     totalMessages: stats.totalMessages(),
     messagesPerSecond: stats.messagesPerSecond(),
+    phones: transportWs.listPhones().concat(transportPoll.listPhones()),
   };
   res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));

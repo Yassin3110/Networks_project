@@ -11,6 +11,7 @@ goes in `text`.
 | register | phone -> server | id, from=username, text=password | create an account (does not log in) |
 | hello | phone -> server | id, from=username, text=password | log in |
 | history | phone -> server | id, from, to **or** group | "send me the past messages of this chat" |
+| history | phone -> server | id, from (no to, no group) | "send me the newest 200 messages of all my chats" (each item has `to` or `group`) |
 | history | server -> phone | id, from=server, to, text=JSON list | the answer: `text` is a JSON array of messages, oldest first |
 
 Answers to `register`: `ack` with text `registered`, or `error` (e.g. `username already taken`,
@@ -29,6 +30,14 @@ Rules:
     hello|h1|yassin|||1765000000000|mypassword
     history|q1|yassin|ali||1765000000000|
     history|q2|yassin||team4|1765000000000|
+
+## Who is online: `GET /stats`
+
+Besides its five numbers (`onlineUsers`, `wsClients`, `heldPolls`, `totalMessages`,
+`messagesPerSecond`), `GET /stats` lists every logged-in connection:
+`phones: [{ user, transport: "ws"|"poll", format: "json"|"pipe", address, since }]`.
+The phone app reads it every 5 seconds for "On this network", and the dashboard every second.
+A phone on long polling stays in the list for up to 30 seconds after its last poll.
 
 ## HTTP long polling: the login token
 

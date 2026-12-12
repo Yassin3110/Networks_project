@@ -10,7 +10,7 @@
 // Function<Message, Boolean> the transport hands us.
 //
 // The core never stores messages itself. It only calls the storage functions
-// (saveMessage, fetchAfter, markDelivered, userExists, getGroupMembers, createGroup,
+// (saveMessage, fetchAfter, acknowledge, userExists, getGroupMembers, createGroup,
 // register, login, getHistory) from M2's database layer, so everything survives a restart.
 // Delivery rules (see docs/protocol.md):
 // - every message is saved BEFORE it is delivered, so nothing is lost;
@@ -22,7 +22,9 @@
 const storage = require('../db/server-storage');
 const stats = require('./stats');
 
-// username -> that user's send function.  (Java: Map<String, Function<...>>)
+// username -> the send functions of that user's devices. One user may be logged in
+// on several phones at once (a phone and a laptop), each with its own send function.
+// (Java: Map<String, Set<Function<...>>>)
 const onlineUsers = new Map();
 
 // ---------- Building messages ----------
@@ -164,50 +166,88 @@ function handleHello(message, sendFunction) {
   return message.from;
 }
 
-// Marks a user as online, reachable through sendFunction. If the same name
-// was already online (e.g. the phone reconnected), the newest one replaces it.
+// Marks one device of a user as online, reachable through sendFunction.
+// A user may have several devices online; each registers its own send function.
 // The polling transport calls this on every poll, so we only log changes.
 function registerUser(username, sendFunction) {
-  if (onlineUsers.get(username) !== sendFunction) {
-    onlineUsers.set(username, sendFunction);
-    console.log('[core] online:', username, '| users online:', onlineUsers.size);
+  let devices = onlineUsers.get(username);
+  if (devices === undefined) {
+    devices = new Set();
+    onlineUsers.set(username, devices);
+  }
+  if (!devices.has(sendFunction)) {
+    devices.add(sendFunction);
+    console.log('[core] online:', username, '| devices:', devices.size, '| users online:', onlineUsers.size);
   }
 }
 
-// Removes a user, but only if sendFunction is still the one registered.
-// This matters when a phone reconnects: the OLD connection may close after
-// the NEW one said hello, and we must not remove the new one by mistake.
+// Removes ONE device of a user (the one with this send function). The user stays
+// online while another device is still connected. A phone that reconnects
+// registers its new send function first, so removing the old one later is safe.
 function unregisterUser(username, sendFunction) {
-  if (onlineUsers.get(username) === sendFunction) {
-    onlineUsers.delete(username);
-    console.log('[core] offline:', username, '| users online:', onlineUsers.size);
+  const devices = onlineUsers.get(username);
+  if (devices === undefined || !devices.delete(sendFunction)) {
+    return;
   }
+  if (devices.size === 0) {
+    onlineUsers.delete(username);
+  }
+  console.log('[core] offline:', username, '| devices left:', devices.size, '| users online:', onlineUsers.size);
 }
 
-// For the live stats: how many users are online, on WebSocket or polling.
+// For the live stats: how many users are online (a user with two devices counts once).
 function countOnlineUsers() {
   return onlineUsers.size;
 }
 
-// Pushes a message to a user if they are online. Returns true if it was sent.
+// Pushes a message to every online device of a user. Returns true if at least
+// one device took it (the others get it from storage or history later).
 function deliverTo(username, message) {
-  const sendFunction = onlineUsers.get(username);
-  if (sendFunction === undefined) {
+  const devices = onlineUsers.get(username);
+  if (devices === undefined) {
     return false;
   }
-  return sendFunction(message);
+  let delivered = false;
+  // A copy of the set: a send function may close its connection and unregister.
+  for (const sendFunction of Array.from(devices)) {
+    if (sendFunction(message)) {
+      delivered = true;
+    }
+  }
+  return delivered;
+}
+
+// ---------- Delivery receipts ----------
+
+// The recipient's phone confirmed message "id". Marks it delivered and, if that
+// changed anything, tells the original sender on every device that is online:
+//   { type: "ack", id, from: "server", to: <sender>, text: "delivered" }        one-to-one
+//   { ..., text: "delivered 2 of 3" }   a group: 2 of the 3 other members have it now
+// A repeated ack (already marked) sends nothing.
+function acknowledge(username, id) {
+  const result = storage.acknowledge(username, id);
+  if (result === null) {
+    return;
+  }
+  const text = result.group === undefined
+    ? 'delivered'
+    : 'delivered ' + result.acked + ' of ' + result.total;
+  deliverTo(result.sender, makeAck(id, result.sender, text));
 }
 
 // Used by HTTP polling. The phone says "the last message I got was lastId".
-// So lastId and every older message are now delivered; mark them, then
-// return the messages the phone still has not got.
+// So lastId and every older message are now delivered; mark them (which sends
+// the receipts), then return every message the phone still has not confirmed.
+// lastId may also be the id of a receipt (one of the user's own messages), which
+// is not in the list: then nothing is marked, and the list comes again, so the
+// phone's next "after" names a real delivery. The phone ignores ids it already has.
 function fetchForPoll(username, lastId) {
   const notDelivered = storage.fetchAfter(username, null);
   const index = notDelivered.findIndex((message) => message.id === lastId); // -1 if not there
   for (let i = 0; i <= index; i++) {
-    storage.markDelivered(username, notDelivered[i].id);
+    acknowledge(username, notDelivered[i].id);
   }
-  return storage.fetchAfter(username, lastId);
+  return notDelivered.slice(index + 1);
 }
 
 // ---------- Main entry point ----------
@@ -215,10 +255,11 @@ function fetchForPoll(username, lastId) {
 // Handles one message from a client (already decoded).
 // "reply" is the function used to answer the sender (with an ack or error).
 function handleIncoming(message, reply) {
-  // A phone confirms it received a message: { type: "ack", id, from }. No reply.
+  // A phone confirms it received a message: { type: "ack", id, from }. No reply
+  // to that phone; the message's sender gets a receipt (see acknowledge).
   if (message.type === 'ack') {
     if (isNonEmptyString(message.id) && isNonEmptyString(message.from)) {
-      storage.markDelivered(message.from, message.id);
+      acknowledge(message.from, message.id);
     }
     return;
   }
@@ -321,6 +362,13 @@ function findCreateGroupProblem(message) {
 // JSON and the pipe format. Every member is then told through a normal group
 // message, so members who are offline right now still learn about the group.
 function handleCreateGroup(message, reply) {
+  // A resend of a create-group this sender already made (its first ack was lost):
+  // answer "duplicate" like any resent message, before "Group already exists".
+  if (isNonEmptyString(message.id) && isNonEmptyString(message.from)
+      && storage.messageSender(message.id) === message.from) {
+    reply(makeAck(message.id, message.from, 'duplicate'));
+    return;
+  }
   const problem = findCreateGroupProblem(message);
   if (problem !== null) {
     reply(makeError(message.id || null, message.from || null, problem));
@@ -342,13 +390,14 @@ function handleCreateGroup(message, reply) {
 
 // ---------- Chat history ----------
 
-// Handles { type: "history", id, from, to: "<contact>" } or { ..., group: "<group>" }.
-// Used when a user logs in on a second phone: it asks for each chat's past messages.
+// Handles { type: "history", id, from, to: "<contact>" } or { ..., group: "<group>" },
+// or with neither: the newest 200 messages of ALL the user's chats (each with "to" or "group").
+// Used when a user logs in on a second phone: it asks for its past messages.
 // The answer is ONE message of type "history" whose text is a JSON list of the
 // messages, oldest first, so it fits in one reply in both formats and transports.
 function handleHistory(message, reply) {
-  if (isNonEmptyString(message.to) === isNonEmptyString(message.group)) {
-    reply(makeError(message.id || null, message.from || null, 'Give exactly one of "to" or "group"'));
+  if (isNonEmptyString(message.to) && isNonEmptyString(message.group)) {
+    reply(makeError(message.id || null, message.from || null, 'Give at most one of "to" or "group"'));
     return;
   }
   const messages = storage.getHistory(message.from, {

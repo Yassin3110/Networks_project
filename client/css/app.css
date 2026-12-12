@@ -98,8 +98,17 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 .track > button::after, .chip::after, .suggest > button::after { width: 100%; }
 
+/* A segmented option or chip is both tappable (.press: shrinks when pressed) and
+   raised or lowered (.thumb / .off: colours fade over 0.2 s). One transition list
+   keeps both: .press alone would replace the colour fade. */
+.press.thumb, .press.off, .press.chip-off {
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease,
+    transform .15s ease, filter .15s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .press, .thumb, .off, .chip-off { transition: none; }
+  .press, .thumb, .off, .chip-off,
+  .press.thumb, .press.off, .press.chip-off { transition: none; }
   .press:active { transform: none; }
 }
 
@@ -262,15 +271,19 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 .search input {
   flex: 1;
+  align-self: stretch; /* the whole height of the box takes the tap, not just the text line */
   min-width: 0;
   border: none;
   outline: none;
   background: transparent;
-  font: 400 15px var(--font-body);
+  font: 400 16px var(--font-body); /* 16 px: iPhones zoom in on smaller text fields */
   color: var(--text);
   -webkit-appearance: none;
   appearance: none;
 }
+
+/* Keyboard focus shows on the box, like the other fields. */
+.search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* ---------- Segmented controls and chips ---------- */
 
@@ -305,9 +318,24 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   font-size: 12px;
 }
 
-/* "Message format" + picker + hint, on one row. */
-.format-row {
-  margin-top: 16px;
+/* "Message format" + picker (+ hint), and "Connection" + picker: rows of one
+   two-column grid (label, picker), so both pickers start at the same left edge.
+   On Log in the first picker and its hint share .format-pick, spread apart as on
+   the board. .format-box is the container they measure: when the label, picker
+   and hint do not fit on one line, the hint moves to its own line under the picker. */
+.format-box { container-type: inline-size; margin-top: 16px; }
+.format-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 10px;
+}
+.format-row { display: contents; }
+.format-row > .format-label { grid-column: 1; }
+.format-row > .track { grid-column: 2; justify-self: start; }
+.format-pick {
+  grid-column: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -315,7 +343,12 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 .format-label { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .format-hint { font-size: 12px; color: var(--text-2); white-space: nowrap; }
-.format-row + .format-row { margin-top: 10px; }
+/* At 390 px the row is 5 px wider than the box and uses the card's padding, as on
+   the board; any narrower and the hint wraps under the picker. */
+@container (max-width: 324px) {
+  .format-pick { flex-wrap: wrap; row-gap: 4px; }
+  .format-hint { margin-left: 4px; }
+}
 /* Pipe while Long polling is on: not a choice, and one line under it says why. */
 .track.small > button:disabled { color: var(--text-2); cursor: not-allowed; }
 .track.small > button:disabled .dot { opacity: 0.4; }
@@ -730,7 +763,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   height: 50px;
   border-radius: var(--r-btn);
   border: 1px solid transparent;
+  background: transparent;
   color: var(--text-2);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 600;
   text-decoration: none;
@@ -1034,14 +1069,14 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   max-height: 140px;
   border: 1px solid var(--line);
   border-radius: var(--r-input);
-  padding: 11px 14px;
-  font: 400 15px var(--font-body);
+  padding: 10px 14px;
+  font: 400 16px var(--font-body); /* 16 px: iPhones zoom in on smaller text fields */
   line-height: 1.3;
   color: var(--text);
   background: var(--surface);
   outline: none;
 }
-.composer textarea:focus { border-color: var(--accent); }
+.composer textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 
 /* ================================================================

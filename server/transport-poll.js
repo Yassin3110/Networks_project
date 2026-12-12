@@ -28,13 +28,18 @@ const OFFLINE_AFTER_MS = 30000;  // no poll for 30 seconds -> the user is offlin
 const SWEEP_MS = 10000;          // how often we look for offline users
 const MAX_BODY_BYTES = 64 * 1024; // refuse POST bodies bigger than 64 KB
 
-// username -> that user's polling state:
-// { username, waiting, timer, lastSeen, send }
+// token -> the polling state of ONE device (one login):
+// { token, username, waiting, timer, lastSeen, send, address, since, extra }
 //   waiting  = the held response object (res), or null if no request is waiting
 //   timer    = the 25-second timeout of the waiting request
-//   lastSeen = time (ms) of the user's last poll activity
-//   send     = the send function we register in core.js for this user
-const pollUsers = new Map();
+//   lastSeen = time (ms) of the device's last poll activity
+//   send     = the send function we register in core.js for this device
+//   address  = the device's IP address, and since = its first poll (for the phone list)
+//   extra    = receipts that came while no request was held; the next poll gets them
+//              (messages need no such list: they wait in storage until confirmed)
+// Keyed by token, not username: a user polling from two phones has two
+// entries, so the two phones never end each other's held request.
+const pollDevices = new Map();
 
 // token -> username, one entry per successful login. (Java: Map<String, String>)
 const sessions = new Map();
@@ -51,23 +56,32 @@ function sendJson(res, status, body) {
 
 // ---------- Polling users ----------
 
-// Returns this user's polling state, creating it on their first poll.
-function getPollUser(username) {
-  let state = pollUsers.get(username);
+// Returns the polling state of the device with this token, creating it on its first poll.
+function getPollDevice(token, username) {
+  let state = pollDevices.get(token);
   if (state === undefined) {
-    state = { username: username, waiting: null, timer: null, lastSeen: Date.now(), send: null };
-    // The core calls this to push a message to this user.
+    state = {
+      token: token, username: username, waiting: null, timer: null, lastSeen: Date.now(), send: null,
+      address: '', since: Date.now(), extra: [],
+    };
+    // The core calls this to push a message to this device.
     state.send = (message) => pushToPoller(state, message);
-    pollUsers.set(username, state);
+    pollDevices.set(token, state);
   }
   return state;
 }
 
 // If a request is being held, answer it with this message and return true.
 // If not (the phone is between two polls), return false: the message is
-// already in storage, and the phone's next poll will fetch it.
+// already in storage, and the phone's next poll will fetch it. A receipt
+// (an "ack" about one of the user's own messages) is not in storage, so it
+// waits in state.extra for the next poll instead.
 function pushToPoller(state, message) {
   if (state.waiting === null) {
+    if (message.type === 'ack') {
+      state.extra.push(message);
+      return true;
+    }
     return false;
   }
   answerPoll(state, [message]);
@@ -125,7 +139,7 @@ function sendNotLoggedIn(res, id) {
 
 // ---------- GET /poll ----------
 
-function handlePoll(res, url) {
+function handlePoll(req, res, url) {
   const username = url.searchParams.get('user');
   if (!username) {
     sendJson(res, 400, core.makeError(null, null, 'Missing "user" parameter'));
@@ -135,17 +149,22 @@ function handlePoll(res, url) {
     sendNotLoggedIn(res, null);
     return;
   }
-  const state = getPollUser(username);
+  const state = getPollDevice(url.searchParams.get('token'), username);
+  state.address = String(req.socket.remoteAddress || '').replace(/^::ffff:/, ''); // "::ffff:1.2.3.4" -> "1.2.3.4"
   core.registerUser(username, state.send); // polling = being online
   state.lastSeen = Date.now();
 
-  // Only one waiting request per user: if an older one is still held, end it now.
+  // Only one waiting request per device: if an older one is still held, end it now.
   if (state.waiting !== null) {
     answerPoll(state, []);
   }
 
+  // Confirm what the phone got (this may queue receipts), then collect what is new:
+  // receipts first, so the phone's "after" ends on a real message.
+  const unconfirmed = core.fetchForPoll(username, url.searchParams.get('after'));
+  const missed = state.extra.concat(unconfirmed);
+  state.extra = [];
   state.waiting = res;
-  const missed = core.fetchForPoll(username, url.searchParams.get('after'));
   if (missed.length > 0) {
     answerPoll(state, missed); // messages are already waiting: answer immediately
     return;
@@ -204,22 +223,22 @@ function handleRequest(req, res) {
   if (url.pathname === '/send' && req.method === 'POST') {
     handleSend(req, res, url);
   } else if (url.pathname === '/poll' && req.method === 'GET') {
-    handlePoll(res, url);
+    handlePoll(req, res, url);
   } else {
     sendJson(res, 405, core.makeError(null, null, 'Wrong method: use POST /send or GET /poll'));
   }
   return true;
 }
 
-// A polling user is online as long as they keep polling. Every SWEEP_MS we
-// remove users who have no waiting request and have not polled for OFFLINE_AFTER_MS.
+// A polling device is online as long as it keeps polling. Every SWEEP_MS we
+// remove devices that have no waiting request and have not polled for OFFLINE_AFTER_MS.
 // (Deleting from a Map while looping over it is allowed in JavaScript.)
 function removeInactiveUsers() {
   const now = Date.now();
-  for (const [username, state] of pollUsers) {
+  for (const [token, state] of pollDevices) {
     if (state.waiting === null && now - state.lastSeen > OFFLINE_AFTER_MS) {
-      core.unregisterUser(username, state.send);
-      pollUsers.delete(username);
+      core.unregisterUser(state.username, state.send);
+      pollDevices.delete(token);
     }
   }
 }
@@ -232,7 +251,7 @@ function start() {
 // For the live stats: how many poll requests are being held open right now.
 function countHeldPolls() {
   let count = 0;
-  for (const state of pollUsers.values()) {
+  for (const state of pollDevices.values()) {
     if (state.waiting !== null) {
       count = count + 1;
     }
@@ -240,4 +259,14 @@ function countHeldPolls() {
   return count;
 }
 
-module.exports = { handleRequest, start, countHeldPolls };
+// For GET /stats: one entry per polling device that is still online
+// (it polled in the last 30 seconds, or has a request held open).
+function listPhones() {
+  const phones = [];
+  for (const state of pollDevices.values()) {
+    phones.push({ user: state.username, transport: 'poll', format: 'json', address: state.address, since: state.since });
+  }
+  return phones;
+}
+
+module.exports = { handleRequest, start, countHeldPolls, removeInactiveUsers, listPhones };
