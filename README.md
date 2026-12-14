@@ -15,14 +15,12 @@ two application-layer protocols that carry the same messages:
 
 ## Team
 
-| Member | Part |
-|---|---|
-| Yassin Ashraf | Server core, WebSocket and long-polling transports, accounts on the server, live stats, load test |
-| Ali Medhat | Database layer (accounts, messages, groups) |
-| Yassin Elkharat | Message protocols (JSON / pipe), client network layer |
-| Amr | Mobile web UI |
-
-[TODO: check names and parts]
+| Member | ID | Part |
+|---|---|---|
+| Yassin Ashraf | 64-4196 | Server core, WebSocket and long-polling transports, accounts and history on the server, live stats, load test and performance evaluation |
+| Ali Medhat | 64-1957 | Database layer: accounts with hashed passwords, message storage, groups, and the adapter the server uses |
+| Yassin Elkharat | 64-6902 | Message protocols (JSON and pipe formats) and their tests, client network layer (`net.js`) |
+| Amr Mohamed | 64-12277 | Mobile web UI and dashboard; on the server: several devices per user, delivery receipts, phone list in `/stats` |
 
 ## Features
 
@@ -108,8 +106,9 @@ Details: [`docs/mobile-ui.md`](docs/mobile-ui.md).
 | `protocols/` | The two message formats, `json.js` and `pipe.js`, shared by the server and the browser |
 | `db/` | SQLite database layer: accounts with hashed passwords, messages, groups. `server-storage.js` is the part the server uses |
 | `tests/` | Unit tests for the message formats and the database |
-| `tools/` | `loadtest.js` performance test and its `results/` |
-| `docs/` | Protocol specification (`protocol.md`), accounts and history messages (`accounts-and-history.md`), network setup notes |
+| `tools/` | `loadtest.js` performance test and its `results/` (`run2-report/` holds the measurements used in the report) |
+| `docs/` | The report (`report.pdf`), protocol specification (`protocol.md`), accounts and history messages (`accounts-and-history.md`), network setup and UI notes |
+| `design/` | The approved UI mockups (light and dark screens) and design tokens the phone app follows |
 
 ## Message format
 
@@ -162,4 +161,6 @@ measurement to `tools/results/`, and adds one line per run to
 
 ## Report
 
-The project report is in [TODO: path to the PDF, for example `docs/report.pdf`].
+The project report (3 pages: design by network layer, the two protocols, the two additional
+features, performance evaluation) is [`docs/report.pdf`](docs/report.pdf). The measurements
+behind it are in [`tools/results/run2-report/`](tools/results/run2-report/).
