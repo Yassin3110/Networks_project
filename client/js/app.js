@@ -98,6 +98,9 @@
     for (const key of Object.keys(screens)) {
       screens[key].hidden = key !== name;
     }
+    // The browser bar takes the hero's blue on Log in (see theme.js).
+    document.documentElement.classList.toggle('on-login', name === 'login');
+    Theme.updateThemeColor();
   }
 
   // Hides every part whose feature is off (data-feature="groups" and so on).
@@ -830,7 +833,9 @@
   function greeting() {
     const hour = new Date(Clock.now()).getHours();
     const part = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
-    return part + ', ' + me.charAt(0).toUpperCase() + me.slice(1);
+    // A no-break space inside "Good afternoon": a long name then moves to the
+    // second line on its own, instead of splitting the greeting.
+    return part.replace(' ', '\u00A0') + ', ' + me.charAt(0).toUpperCase() + me.slice(1);
   }
 
   function showList() {
@@ -993,8 +998,12 @@
     const row = $('online-row');
     row.replaceChildren();
     const online = onlinePeople(Clock.now());
+    const people = knownPeople();
+    // Nobody to show yet (a new account, nobody else on the Wi-Fi): hide the
+    // whole section instead of a heading over an empty row.
+    $('online-section').hidden = people.length === 0;
     $('online-count').textContent = online.length + ' online';
-    for (const person of knownPeople()) {
+    for (const person of people) {
       const here = online.some((p) => p.name === person.name);
       const button = make('button', here ? 'person press' : 'person press away');
       button.type = 'button';
@@ -2112,6 +2121,40 @@
     composerText.style.height = Math.max(44, composerText.scrollHeight + 2) + 'px';
   }
   composerText.addEventListener('input', autoGrow);
+
+  // ---------- Phone keyboard ----------
+
+  // Safari on iPhone (and Chrome on Android) do not shrink the page when the
+  // on-screen keyboard opens: 100dvh stays the full height, so the message box
+  // would sit behind the keyboard. visualViewport is the part of the page that
+  // is really visible. While the keyboard is open, the screens take that height
+  // (--app-h in app.css), so the message box sits right above the keyboard.
+  // Like listening for a window resize in JavaFX.
+  const viewport = window.visualViewport;
+  let fullHeight = viewport ? viewport.height : 0; // the visible height with no keyboard
+  function fitToKeyboard() {
+    if (!viewport) return;
+    const typing = document.activeElement !== null && document.activeElement.matches('input, textarea');
+    if (!typing) fullHeight = Math.max(fullHeight, viewport.height);
+    // More than 80 px less than the full height while typing and not
+    // pinch-zoomed: that is the keyboard.
+    const keyboardOpen = typing && fullHeight - viewport.height > 80 && viewport.scale < 1.01;
+    const root = document.documentElement;
+    if (keyboardOpen) {
+      const fromBottom = messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight;
+      root.style.setProperty('--app-h', viewport.height + 'px');
+      root.classList.add('kb-open');
+      window.scrollTo(0, 0); // iOS scrolled the page to show the field; the screen now fits instead
+      if (fromBottom < 80) scrollToBottom(); // keep the newest message in view
+    } else if (root.classList.contains('kb-open')) {
+      root.style.removeProperty('--app-h');
+      root.classList.remove('kb-open');
+    }
+  }
+  if (viewport) {
+    viewport.addEventListener('resize', fitToKeyboard);
+    viewport.addEventListener('scroll', fitToKeyboard);
+  }
 
   // ---------- Messages from the network ----------
 

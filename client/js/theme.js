@@ -44,7 +44,9 @@
   // then we simply try again when the page finishes loading.
   function updateThemeColor() {
     const meta = document.querySelector('meta[name="theme-color"]');
-    const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+    // On Log in the top of the page is the blue hero, so the bar takes --hero.
+    const token = root.classList.contains('on-login') ? '--hero' : '--bg';
+    const bg = getComputedStyle(root).getPropertyValue(token).trim();
     if (meta !== null && bg !== '') {
       meta.setAttribute('content', bg);
     }
@@ -88,5 +90,5 @@
   document.addEventListener('DOMContentLoaded', updateThemeColor);
   window.addEventListener('load', updateThemeColor);
 
-  window.Theme = { get, set, toggle };
+  window.Theme = { get, set, toggle, updateThemeColor };
 })();
